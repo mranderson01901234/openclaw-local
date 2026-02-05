@@ -1,10 +1,27 @@
-import React, { useEffect, useState } from 'react';
-import { routes, sections, getRoutesBySection, Route, RouteSection } from './routes';
-import { Button, Card, Badge, Select, SectionHeader, NavItem, NavSection, pageContainerStyle, flexColumnStyle, gapMdStyle } from './ui';
+import React, { useEffect, useState, useMemo, useCallback, useRef } from 'react';
+import { routes } from './routes';
+import { Button, SectionHeader, pageContainerStyle } from './ui';
+import {
+  Header,
+  Placeholder,
+  MainPane,
+  Drawer,
+  DrawerTab,
+  RuntimeTab,
+  SafetyTab,
+  ActivityTab,
+  SettingsTab,
+} from './components';
 import './styles/theme.css';
+
+// Import types from electron-bridge.d.ts (global augmentation)
+import './types/electron-bridge';
 
 type ExecutionMode = 'raw' | 'guided' | 'guarded';
 type SecurityMode = 'RAW' | 'RAW_RESTRICTED' | 'RESTRICT_ME';
+type RuntimeStatus = 'stopped' | 'starting' | 'running' | 'error';
+type EmbedState = 'hidden' | 'starting' | 'running' | 'error';
+type ViewMode = 'placeholder' | 'embed' | 'diagnostics';
 
 type DockerInfo = {
   dockerDetected: boolean;
@@ -58,6 +75,26 @@ type RuntimeWarning = {
   metadata?: Record<string, unknown>;
 };
 
+type DiagnosticsState = {
+  loading: boolean;
+  error?: string;
+  dockerInfo?: DockerInfo;
+  snapshot?: ContainerSnapshot | null;
+  parityReport?: ParityReport;
+};
+
+type ChecklistItem = {
+  id: string;
+  label: string;
+  checked: boolean;
+};
+
+interface ShellState {
+  drawerOpen: boolean;
+  drawerTab: DrawerTab;
+  hasCompletedFirstRun: boolean;
+}
+
 const initialChecklist = [
   { id: 'image', label: 'Verified upstream OpenClaw image/tag', checked: false },
   { id: 'port', label: 'Verified port bindings match upstream', checked: false },
@@ -68,15 +105,7 @@ const initialChecklist = [
 ];
 
 const API_BASE = 'http://localhost:4545';
-
-// Type declaration for the preload-exposed API
-declare global {
-  interface Window {
-    openclaw?: {
-      getAgentToken(): Promise<string>;
-    };
-  }
-}
+const STORAGE_KEY = 'openclaw:shell';
 
 // Cached auth token for mutating requests
 let cachedToken: string | null = null;
@@ -141,62 +170,8 @@ const fetchStatus = async () => {
   return res.json();
 };
 
-/**
- * Security mode option metadata
- * Used by the Security page to render option cards
- */
-const SECURITY_MODE_OPTIONS: Array<{
-  id: SecurityMode;
-  title: string;
-  description: string;
-  warning?: string;
-  disabled?: boolean;
-  disabledReason?: string;
-}> = [
-  {
-    id: 'RAW',
-    title: 'RAW',
-    description: 'Full access. Unrestricted automation.',
-    warning: 'Advanced users only.',
-  },
-  {
-    id: 'RAW_RESTRICTED',
-    title: 'RAW with Restrictions',
-    description: 'Unrestricted access inside selected folders and subfolders only.',
-    disabled: true,
-    disabledReason: 'Folder selection coming next',
-  },
-  {
-    id: 'RESTRICT_ME',
-    title: 'Restrict Me',
-    description: 'Read access by default. Write access will require session approval.',
-  },
-];
-
-const getModeBanner = (mode: ExecutionMode) => {
-  switch (mode) {
-    case 'guided':
-      return {
-        title: 'Execution Mode: GUIDED (Warnings only)',
-        description:
-          'Guided mode observes runtime activity and surfaces warnings without changing execution behavior.',
-      };
-    case 'guarded':
-      return {
-        title: 'Execution Mode: GUARDED (Not yet enforced)',
-        description:
-          'Guarded mode is planned but not available yet; runtime behavior remains raw and unblocked.',
-      };
-    case 'raw':
-    default:
-      return {
-        title: 'Execution Mode: RAW (Unrestricted)',
-        description: 'No guardrails are active. OpenClaw can access configured tools and accounts.',
-      };
-  }
-};
-
 export const App = () => {
+  // Execution mode state
   const [mode, setMode] = useState<ExecutionMode>('raw');
   const [modeChoice, setModeChoice] = useState<ExecutionMode>('raw');
   const [modeError, setModeError] = useState<string>();
@@ -204,20 +179,28 @@ export const App = () => {
   const [restartRequired, setRestartRequired] = useState(false);
   const [restartMessage, setRestartMessage] = useState<string>();
   const [restartRunning, setRestartRunning] = useState(false);
-  const [activeRoute, setActiveRoute] = useState('security');
+
+  // UI state
+  const [activeRoute, setActiveRoute] = useState<string | null>(null);
   const [developerMode, setDeveloperMode] = useState(false);
-  const [diagnostics, setDiagnostics] = useState<{
-    loading: boolean;
-    error?: string;
-    dockerInfo?: DockerInfo;
-    snapshot?: ContainerSnapshot | null;
-    parityReport?: ParityReport;
-  }>({ loading: false });
-  const [checklist, setChecklist] = useState(initialChecklist);
+
+  // Runtime and embed state
+  const [runtimeStatus, setRuntimeStatus] = useState<RuntimeStatus>('stopped');
+  const [embedState, setEmbedState] = useState<EmbedState>('hidden');
+
+  // Drawer state
+  const [drawerOpen, setDrawerOpen] = useState(true);
+  const [drawerTab, setDrawerTab] = useState<DrawerTab>('runtime');
+  const hasCompletedFirstRunRef = useRef(false);
+
+  // Diagnostics state
+  const [diagnostics, setDiagnostics] = useState<DiagnosticsState>({ loading: false });
+  const [checklist, setChecklist] = useState<ChecklistItem[]>(initialChecklist);
+
+  // Warnings state
   const [warnings, setWarnings] = useState<RuntimeWarning[]>([]);
   const [warningsLoading, setWarningsLoading] = useState(false);
   const [warningsError, setWarningsError] = useState<string>();
-  const [warningsStamp, setWarningsStamp] = useState<string>();
 
   // Security mode state
   const [securityMode, setSecurityMode] = useState<SecurityMode>('RAW');
@@ -228,66 +211,158 @@ export const App = () => {
   const [securityRestartMessage, setSecurityRestartMessage] = useState<string>();
   const [securityRestartRunning, setSecurityRestartRunning] = useState(false);
 
-  // Layout styles for sidebar navigation
-  const appLayoutStyle: React.CSSProperties = {
-    display: 'flex',
-    height: '100vh',
-    overflow: 'hidden',
-    backgroundColor: 'var(--bg-primary)',
-    fontFamily: 'var(--font-sans)',
-  };
+  // Derived runtime status (combines runtime and embed states)
+  const derivedRuntimeStatus = useMemo((): RuntimeStatus => {
+    if (runtimeStatus === 'running') return 'running';
+    if (runtimeStatus === 'error') return 'error';
+    if (embedState === 'starting') return 'starting';
+    return 'stopped';
+  }, [runtimeStatus, embedState]);
 
-  const sidebarStyle: React.CSSProperties = {
-    width: '200px',
-    flexShrink: 0,
-    backgroundColor: 'var(--bg-secondary)',
-    borderRight: '1px solid var(--border)',
-    display: 'flex',
-    flexDirection: 'column',
-  };
+  // Derived view mode
+  const viewMode = useMemo((): ViewMode => {
+    if (activeRoute === 'diagnostics' && developerMode) return 'diagnostics';
+    if (embedState === 'starting' || embedState === 'running') return 'embed';
+    return 'placeholder';
+  }, [activeRoute, developerMode, embedState]);
 
-  const sidebarHeaderStyle: React.CSSProperties = {
-    padding: '1rem',
-    borderBottom: '1px solid var(--border)',
-  };
+  // Show start button when stopped and not starting
+  const showStartButton = derivedRuntimeStatus === 'stopped' && embedState !== 'starting';
 
-  const sidebarNavStyle: React.CSSProperties = {
-    flex: 1,
-    overflowY: 'auto',
-    padding: '0.5rem 0',
-  };
+  // Placeholder status text
+  const placeholderStatus = useMemo(() => {
+    if (derivedRuntimeStatus === 'starting') return 'Starting...';
+    if (derivedRuntimeStatus === 'running' && embedState !== 'running') return 'Connecting...';
+    if (derivedRuntimeStatus === 'error') return 'Error';
+    return 'Stopped';
+  }, [derivedRuntimeStatus, embedState]);
 
-  const mainContentStyle: React.CSSProperties = {
-    flex: 1,
-    display: 'flex',
-    flexDirection: 'column',
-    overflow: 'hidden',
-  };
-
-  const headerBannerStyle: React.CSSProperties = {
-    padding: '0.75rem 1.5rem',
-    flexShrink: 0,
-    backgroundColor: mode === 'raw' ? 'rgba(248, 113, 113, 0.1)' : 'rgba(14, 116, 144, 0.1)',
-    borderBottom: `1px solid ${mode === 'raw' ? 'var(--error)' : 'var(--accent)'}`,
-  };
-
+  // Load drawer state from localStorage on mount
   useEffect(() => {
-    fetchStatus().then((data) => {
-      setMode(data.mode);
-      setModeChoice(data.mode);
-      if (data.securityMode) {
-        setSecurityMode(data.securityMode);
-        setSecurityModeChoice(data.securityMode);
+    try {
+      const stored = localStorage.getItem(STORAGE_KEY);
+      if (stored) {
+        const parsed: ShellState = JSON.parse(stored);
+        setDrawerOpen(parsed.drawerOpen ?? true);
+        setDrawerTab(parsed.drawerTab ?? 'runtime');
+        hasCompletedFirstRunRef.current = parsed.hasCompletedFirstRun ?? false;
       }
-    });
+    } catch {
+      // Ignore localStorage errors
+    }
   }, []);
 
+  // Persist drawer state to localStorage
+  useEffect(() => {
+    try {
+      const state: ShellState = {
+        drawerOpen,
+        drawerTab,
+        hasCompletedFirstRun: hasCompletedFirstRunRef.current,
+      };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch {
+      // Ignore localStorage errors
+    }
+  }, [drawerOpen, drawerTab]);
+
+  // Mark first run as complete when embed becomes running
+  useEffect(() => {
+    if (embedState === 'running' && !hasCompletedFirstRunRef.current) {
+      hasCompletedFirstRunRef.current = true;
+      // Persist immediately
+      try {
+        const state: ShellState = {
+          drawerOpen,
+          drawerTab,
+          hasCompletedFirstRun: true,
+        };
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch {
+        // Ignore localStorage errors
+      }
+    }
+  }, [embedState, drawerOpen, drawerTab]);
+
+  // Embed lifecycle: start runtime embed
+  const startRuntimeEmbed = useCallback(async () => {
+    setEmbedState('starting');
+
+    try {
+      // Get the runtime port
+      const port = await window.openclaw?.getRuntimePort?.() ?? 4545;
+
+      // Poll isPortReachable until ready (max 30 attempts, 500ms apart = 15s)
+      let reachable = false;
+      for (let attempt = 0; attempt < 30; attempt++) {
+        reachable = await window.openclaw?.isPortReachable?.('localhost', port) ?? false;
+        if (reachable) break;
+        await new Promise((resolve) => setTimeout(resolve, 500));
+      }
+
+      if (!reachable) {
+        setEmbedState('error');
+        return;
+      }
+
+      // Attach and navigate
+      await window.openclaw?.attachRuntimeView?.();
+      await window.openclaw?.navigateRuntimeView?.(`http://localhost:${port}`);
+
+      setEmbedState('running');
+    } catch {
+      setEmbedState('error');
+    }
+  }, []);
+
+  // Embed lifecycle: stop runtime embed
+  const stopRuntimeEmbed = useCallback(async () => {
+    await window.openclaw?.detachRuntimeView?.();
+    setEmbedState('hidden');
+  }, []);
+
+  // Sync runtimeStatus with embed state
+  useEffect(() => {
+    if (runtimeStatus === 'running' && embedState === 'hidden') {
+      startRuntimeEmbed();
+    } else if (runtimeStatus !== 'running' && (embedState === 'running' || embedState === 'starting')) {
+      stopRuntimeEmbed();
+    }
+  }, [runtimeStatus, embedState, startRuntimeEmbed, stopRuntimeEmbed]);
+
+  // Initial status fetch and polling
+  useEffect(() => {
+    const fetchAndUpdate = async () => {
+      try {
+        const data = await fetchStatus();
+        setMode(data.mode);
+        setModeChoice(data.mode);
+        if (data.securityMode) {
+          setSecurityMode(data.securityMode);
+          setSecurityModeChoice(data.securityMode);
+        }
+        // Update runtime status based on container running state
+        setRuntimeStatus(data.running ? 'running' : 'stopped');
+      } catch {
+        // Ignore fetch errors during polling
+      }
+    };
+
+    fetchAndUpdate();
+
+    // Poll every 5 seconds
+    const intervalId = setInterval(fetchAndUpdate, 5000);
+
+    return () => clearInterval(intervalId);
+  }, []);
+
+  // Load diagnostics when diagnostics route is active
   useEffect(() => {
     if (activeRoute !== 'diagnostics' || !developerMode) {
       return;
     }
     const loadDiagnostics = async () => {
-      setDiagnostics((prev) => ({ ...prev, loading: true, error: undefined }));
+      setDiagnostics((prev: DiagnosticsState) => ({ ...prev, loading: true, error: undefined }));
       try {
         const [dockerInfoRes, snapshotRes, parityRes] = await Promise.all([
           fetch(`${API_BASE}/diagnostics/docker-info`).then((res) => res.json()),
@@ -308,8 +383,9 @@ export const App = () => {
     loadDiagnostics();
   }, [activeRoute, developerMode]);
 
+  // Load warnings when activity tab is selected
   useEffect(() => {
-    if (activeRoute !== 'activity') {
+    if (drawerTab !== 'activity') {
       return;
     }
     const loadWarnings = async () => {
@@ -322,7 +398,6 @@ export const App = () => {
         }
         const payload = await response.json();
         setWarnings(payload.warnings || []);
-        setWarningsStamp(new Date().toISOString());
       } catch (error) {
         setWarningsError(error instanceof Error ? error.message : 'Warning fetch failed');
       } finally {
@@ -330,21 +405,23 @@ export const App = () => {
       }
     };
     loadWarnings();
-  }, [activeRoute]);
+  }, [drawerTab]);
 
+  // Exit diagnostics route when developer mode is disabled
   useEffect(() => {
     if (!developerMode && activeRoute === 'diagnostics') {
-      setActiveRoute('status');
+      setActiveRoute(null);
     }
   }, [developerMode, activeRoute]);
 
+  // Sync mode choice with mode
   useEffect(() => {
     setModeChoice(mode);
   }, [mode]);
 
   const toggleChecklist = (id: string) => {
-    setChecklist((prev) =>
-      prev.map((item) => (item.id === id ? { ...item, checked: !item.checked } : item)),
+    setChecklist((prev: ChecklistItem[]) =>
+      prev.map((item: ChecklistItem) => (item.id === id ? { ...item, checked: !item.checked } : item)),
     );
   };
 
@@ -397,6 +474,7 @@ export const App = () => {
       }
       setRestartMessage('Restart requested. Allow a few moments for the runtime to spin up.');
       setRestartRequired(false);
+      setSecurityRestartRequired(false);
     } catch (error) {
       setRestartMessage(error instanceof Error ? error.message : 'Restart failed');
     } finally {
@@ -406,8 +484,6 @@ export const App = () => {
 
   const handleSecurityModeSelect = async (nextMode: SecurityMode) => {
     if (nextMode === securityModeChoice) return;
-    const option = SECURITY_MODE_OPTIONS.find((o) => o.id === nextMode);
-    if (option?.disabled) return;
 
     setSecurityModeChoice(nextMode);
     setSecurityModeError(undefined);
@@ -429,22 +505,16 @@ export const App = () => {
     }
   };
 
-  const handleSecurityRestart = async () => {
-    setSecurityRestartRunning(true);
-    setSecurityRestartMessage(undefined);
-    try {
-      const response = await authenticatedPost('/restart');
-      if (!response.ok) {
-        throw new Error('Restart failed');
-      }
-      setSecurityRestartMessage('Restart requested. Allow a few moments for the runtime to spin up.');
-      setSecurityRestartRequired(false);
-    } catch (error) {
-      setSecurityRestartMessage(error instanceof Error ? error.message : 'Restart failed');
-    } finally {
-      setSecurityRestartRunning(false);
+  // Start/Stop handler for header and placeholder
+  const handleStartStop = useCallback(async () => {
+    if (derivedRuntimeStatus === 'running') {
+      await authenticatedPost('/stop');
+      setRuntimeStatus('stopped');
+    } else {
+      await authenticatedPost('/start');
+      setRuntimeStatus('starting');
     }
-  };
+  }, [derivedRuntimeStatus]);
 
   const renderDiagnostics = () => {
     if (!developerMode) {
@@ -475,9 +545,9 @@ export const App = () => {
             <div>
               <strong>Exposed ports</strong>
               <ul>
-                {diagnostics.snapshot.ports.map((port) => (
+                {diagnostics.snapshot.ports.map((port: PortBinding) => (
                   <li key={`${port.hostIp}-${port.hostPort}-${port.containerPort}`}>
-                    {port.hostIp}:{port.hostPort} → {port.containerPort}/{port.protocol}
+                    {port.hostIp}:{port.hostPort} -&gt; {port.containerPort}/{port.protocol}
                   </li>
                 ))}
               </ul>
@@ -485,9 +555,9 @@ export const App = () => {
             <div>
               <strong>Mounted volumes</strong>
               <ul>
-                {diagnostics.snapshot.mounts.map((mount) => (
+                {diagnostics.snapshot.mounts.map((mount: MountInfo) => (
                   <li key={`${mount.source}-${mount.destination}`}>
-                    {mount.source} ↔ {mount.destination} ({mount.readOnly ? 'read-only' : 'rw'})
+                    {mount.source} &lt;-&gt; {mount.destination} ({mount.readOnly ? 'read-only' : 'rw'})
                   </li>
                 ))}
               </ul>
@@ -509,7 +579,7 @@ export const App = () => {
               {diagnostics.parityReport.pass ? 'PASS' : 'FAIL'}
             </div>
             <ul>
-              {diagnostics.parityReport.diffs.map((diff, index) => (
+              {diagnostics.parityReport.diffs.map((diff: ParityDiff, index: number) => (
                 <li key={`${diff.type}-${index}`}>
                   <strong>{diff.type.toUpperCase()}:</strong> {diff.message}
                 </li>
@@ -522,7 +592,7 @@ export const App = () => {
         <section>
           <h3>Manual test checklist</h3>
           <ul>
-            {checklist.map((item) => (
+            {checklist.map((item: ChecklistItem) => (
               <li key={item.id}>
                 <label>
                   <input
@@ -552,296 +622,84 @@ export const App = () => {
     );
   };
 
-  const executionModeOptions = [
-    { value: 'raw', label: 'RAW (Unrestricted)' },
-    { value: 'guided', label: 'GUIDED (Warnings only)' },
-    { value: 'guarded', label: 'GUARDED (Pending enforcement)' },
-  ];
-
-  const renderExecutionMode = () => (
-    <section style={pageContainerStyle}>
-      <SectionHeader
-        title="Execution Mode"
-        description="Execution Mode controls warnings and enforcement behavior. It does not change filesystem access—Security does."
-      />
-      <p style={{ marginBottom: '1rem', color: 'var(--text-secondary)', fontSize: '0.875rem' }}>
-        The agent retains the selected mode until you restart the runtime.
-      </p>
-      <div style={{ marginBottom: '1rem' }}>
-        <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-          Mode:
-          <Select
-            options={executionModeOptions}
-            value={modeChoice}
-            onChange={handleModeSelect as React.ChangeEventHandler<HTMLSelectElement>}
-            disabled={modeUpdating}
-          />
-        </label>
-        {modeUpdating && <span style={{ marginLeft: '1rem' }}>Updating...</span>}
-      </div>
-      <p style={{ color: 'var(--text-secondary)', fontSize: '0.875rem' }}>
-        Switching to RAW explicitly disables any guardrails. Guided mode shows warnings, but runtime
-        behavior remains unchanged.
-      </p>
-      {modeError && <p style={{ color: 'var(--error)' }}>{modeError}</p>}
-      {restartRequired && (
-        <div style={{ marginTop: '1rem' }}>
-          <p>Restart required for the new execution mode to apply.</p>
-          <Button variant="primary" onClick={handleRestart} disabled={restartRunning}>
-            {restartRunning ? 'Restarting...' : 'Restart runtime'}
-          </Button>
-          {restartMessage && <p>{restartMessage}</p>}
-        </div>
-      )}
-    </section>
-  );
-
-  const getSeverityBadgeVariant = (severity: RuntimeWarning['severity']): 'warning' | 'info' | 'success' => {
-    switch (severity) {
-      case 'warning':
-        return 'warning';
-      case 'debug':
-        return 'info';
-      case 'info':
-      default:
-        return 'success';
-    }
+  // Shell layout styles
+  const appLayoutStyle: React.CSSProperties = {
+    display: 'flex',
+    flexDirection: 'column',
+    height: '100vh',
+    overflow: 'hidden',
+    backgroundColor: 'var(--bg-primary)',
   };
 
-  const renderActivity = () => (
-    <section style={pageContainerStyle}>
-      <SectionHeader title="Activity" />
-      {warningsStamp && <p style={{ color: 'var(--text-secondary)', fontSize: '0.875rem' }}>Last refreshed: {warningsStamp}</p>}
-      {warningsLoading && <p>Loading guided warnings...</p>}
-      {warningsError && <p style={{ color: 'var(--error)' }}>{warningsError}</p>}
-      {!warningsLoading && warnings.length === 0 && <p>No guided warnings recorded yet.</p>}
-      <ul style={{ listStyle: 'none', padding: 0 }}>
-        {warnings.map((warning) => (
-          <li key={`${warning.event}-${warning.timestamp}`} style={{ marginBottom: '1rem' }}>
-            <Badge variant={getSeverityBadgeVariant(warning.severity)}>
-              {warning.severity.toUpperCase()}
-            </Badge>{' '}
-            {warning.message}
-            <br />
-            <em style={{ color: 'var(--text-secondary)', fontSize: '0.875rem' }}>
-              {warning.event} - {new Date(warning.timestamp).toLocaleString()}
-            </em>
-          </li>
-        ))}
-      </ul>
-      <p style={{ color: 'var(--text-secondary)', fontSize: '0.875rem' }}>
-        Guided mode warnings do not block runtime behavior—they simply highlight events so you can
-        observe what the agent is doing.
-      </p>
-    </section>
-  );
-
-  /**
-   * Security page renderer
-   * Styled with Clawdia theme tokens (see theme.css)
-   * Token source: /home/dp/Desktop/clawdia/src/renderer/styles.css
-   */
-  const renderSecurity = () => {
-    // Component-specific styles (not covered by primitives)
-    const cardTitleStyle: React.CSSProperties = {
-      fontSize: '1.125rem',
-      fontWeight: 600,
-      color: 'var(--text-primary)',
-      marginBottom: '0.5rem',
-      display: 'flex',
-      alignItems: 'center',
-      gap: '0.5rem',
-    };
-
-    const cardDescStyle: React.CSSProperties = {
-      fontSize: '0.875rem',
-      color: 'var(--text-secondary)',
-      lineHeight: 1.5,
-    };
-
-    const selectedIndicatorStyle: React.CSSProperties = {
-      width: '8px',
-      height: '8px',
-      borderRadius: '50%',
-      backgroundColor: 'var(--accent)',
-    };
-
-    const restartBannerStyle: React.CSSProperties = {
-      marginTop: '1.5rem',
-      padding: '1rem',
-      backgroundColor: 'rgba(251, 191, 36, 0.1)',
-      border: '1px solid var(--warning)',
-      borderRadius: 'var(--radius-md)',
-      maxWidth: '600px',
-    };
-
-    return (
-      <section style={pageContainerStyle}>
-        <SectionHeader
-          title="Security Mode"
-          description="Choose how OpenClaw handles file system and automation access."
-        />
-
-        <div style={{ ...flexColumnStyle, ...gapMdStyle, maxWidth: '600px' }}>
-          {SECURITY_MODE_OPTIONS.map((option) => {
-            const isSelected = securityModeChoice === option.id;
-            const isDisabled = option.disabled ?? false;
-
-            return (
-              <Card
-                key={option.id}
-                selectable
-                selected={isSelected}
-                disabled={isDisabled}
-                onClick={() => handleSecurityModeSelect(option.id)}
-              >
-                <div style={cardTitleStyle}>
-                  {isSelected && <span style={selectedIndicatorStyle} />}
-                  {option.title}
-                </div>
-                <p style={cardDescStyle}>{option.description}</p>
-                {option.warning && !isDisabled && (
-                  <Badge variant="warning" style={{ marginTop: '0.5rem' }}>
-                    {option.warning}
-                  </Badge>
-                )}
-                {isDisabled && option.disabledReason && (
-                  <Badge variant="info" style={{ marginTop: '0.75rem' }}>
-                    {option.disabledReason}
-                  </Badge>
-                )}
-              </Card>
-            );
-          })}
-        </div>
-
-        {securityModeUpdating && (
-          <p style={{ color: 'var(--text-secondary)', fontSize: '0.875rem', marginTop: '1rem' }}>Saving...</p>
-        )}
-
-        {securityModeError && (
-          <p style={{ color: 'var(--error)', fontSize: '0.875rem', marginTop: '1rem' }}>
-            {securityModeError}
-          </p>
-        )}
-
-        {securityRestartRequired && (
-          <div style={restartBannerStyle}>
-            <p style={{ color: 'var(--warning)', fontSize: '0.875rem', marginBottom: '0.75rem' }}>
-              Restart required for the new security mode to take effect.
-            </p>
-            <Button
-              variant="primary"
-              onClick={handleSecurityRestart}
-              disabled={securityRestartRunning}
-            >
-              {securityRestartRunning ? 'Restarting...' : 'Restart runtime'}
-            </Button>
-            {securityRestartMessage && (
-              <p style={{ color: 'var(--text-secondary)', fontSize: '0.875rem', marginTop: '0.75rem' }}>
-                {securityRestartMessage}
-              </p>
-            )}
-          </div>
-        )}
-      </section>
-    );
+  const shellBodyStyle: React.CSSProperties = {
+    display: 'flex',
+    flex: 1,
+    overflow: 'hidden',
   };
 
-  const banner = getModeBanner(mode);
-
-  const renderSidebar = () => (
-    <aside style={sidebarStyle}>
-      <div style={sidebarHeaderStyle}>
-        <h1 style={{ fontSize: '1rem', fontWeight: 600, color: 'var(--text-primary)', margin: 0 }}>
-          openclaw-local
-        </h1>
-        <p style={{ fontSize: '0.7rem', color: 'var(--text-tertiary)', marginTop: '0.25rem' }}>
-          Runs OpenClaw locally
-        </p>
-      </div>
-      <nav style={sidebarNavStyle}>
-        {sections.map((section, sectionIndex) => {
-          // Hide advanced section if not in developer mode
-          if (section.id === 'advanced' && !developerMode) {
-            return null;
-          }
-
-          const sectionRoutes = getRoutesBySection(section.id, developerMode);
-          if (sectionRoutes.length === 0) return null;
-
-          return (
-            <div key={section.id}>
-              <NavSection label={section.label} isFirst={sectionIndex === 0} />
-              {sectionRoutes.map((route) => (
-                <NavItem
-                  key={route.id}
-                  label={route.label}
-                  active={activeRoute === route.id}
-                  onClick={() => setActiveRoute(route.id)}
-                />
-              ))}
-            </div>
-          );
-        })}
-      </nav>
-      <div style={{ padding: '0.75rem 1rem', borderTop: '1px solid var(--border)' }}>
-        <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.75rem', color: 'var(--text-secondary)', cursor: 'pointer' }}>
-          <input
-            type="checkbox"
-            checked={developerMode}
-            onChange={(event) => setDeveloperMode(event.target.checked)}
-          />
-          Developer Mode
-        </label>
-      </div>
-    </aside>
-  );
-
-  const renderPlaceholder = (title: string) => (
-    <section style={pageContainerStyle}>
-      <SectionHeader title={title} description="Coming soon." />
-    </section>
-  );
-
-  const renderMainContent = () => {
-    // Find current route
-    const currentRoute = routes.find((r) => r.id === activeRoute);
-
-    // Handle placeholder routes
-    if (currentRoute?.placeholder) {
-      return renderPlaceholder(currentRoute.label);
-    }
-
-    switch (activeRoute) {
-      case 'security':
-        return renderSecurity();
-      case 'execution-mode':
-        return renderExecutionMode();
-      case 'activity':
-        return renderActivity();
-      case 'diagnostics':
-        return renderDiagnostics();
-      default:
-        return renderPlaceholder('Page Not Found');
-    }
-  };
+  // Combine restart required states
+  const combinedRestartRequired = restartRequired || securityRestartRequired;
 
   return (
     <div style={appLayoutStyle}>
-      {renderSidebar()}
-      <div style={mainContentStyle}>
-        <header style={headerBannerStyle}>
-          <strong style={{ color: mode === 'raw' ? 'var(--error)' : 'var(--accent)', fontSize: '0.875rem' }}>
-            {banner.title}
-          </strong>
-          <p style={{ color: 'var(--text-secondary)', fontSize: '0.8rem', margin: '0.25rem 0 0' }}>
-            {banner.description}
-          </p>
-        </header>
-        <main style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-          {renderMainContent()}
-        </main>
+      <Header
+        showBackButton={activeRoute === 'diagnostics'}
+        onBack={() => setActiveRoute(null)}
+        runtimeStatus={derivedRuntimeStatus}
+        embedState={embedState}
+        securityMode={securityMode}
+        developerMode={developerMode}
+        onToggleDeveloperMode={() => setDeveloperMode(!developerMode)}
+        onStartStop={handleStartStop}
+        drawerOpen={drawerOpen}
+        onToggleDrawer={() => setDrawerOpen(!drawerOpen)}
+      />
+
+      <div style={shellBodyStyle}>
+        <MainPane viewMode={viewMode} drawerOpen={drawerOpen}>
+          {viewMode === 'placeholder' && (
+            <Placeholder
+              status={placeholderStatus}
+              showStartButton={showStartButton}
+              onStart={handleStartStop}
+              onOpenDrawer={() => setDrawerOpen(true)}
+            />
+          )}
+          {viewMode === 'diagnostics' && renderDiagnostics()}
+        </MainPane>
+
+        {drawerOpen && (
+          <Drawer activeTab={drawerTab} onTabChange={setDrawerTab} onClose={() => setDrawerOpen(false)}>
+            {drawerTab === 'runtime' && (
+              <RuntimeTab
+                runtimeStatus={derivedRuntimeStatus}
+                onStart={handleStartStop}
+                onStop={handleStartStop}
+                onRestart={handleRestart}
+                restartRequired={combinedRestartRequired}
+                restartRunning={restartRunning}
+              />
+            )}
+            {drawerTab === 'safety' && (
+              <SafetyTab
+                securityMode={securityMode}
+                onSecurityModeChange={handleSecurityModeSelect}
+                securityModeUpdating={securityModeUpdating}
+                executionMode={mode}
+                onExecutionModeChange={(m) => handleModeSelect({ target: { value: m } } as React.ChangeEvent<HTMLSelectElement>)}
+                executionModeUpdating={modeUpdating}
+              />
+            )}
+            {drawerTab === 'activity' && (
+              <ActivityTab
+                warnings={warnings}
+                loading={warningsLoading}
+                error={warningsError}
+              />
+            )}
+            {drawerTab === 'settings' && <SettingsTab />}
+          </Drawer>
+        )}
       </div>
     </div>
   );
