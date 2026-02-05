@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { routes } from './routes';
-import { Button, Card, Badge, Select, SectionHeader, pageContainerStyle, flexColumnStyle, gapMdStyle } from './ui';
+import { routes, sections, getRoutesBySection, Route, RouteSection } from './routes';
+import { Button, Card, Badge, Select, SectionHeader, NavItem, NavSection, pageContainerStyle, flexColumnStyle, gapMdStyle } from './ui';
 import './styles/theme.css';
 
 type ExecutionMode = 'raw' | 'guided' | 'guarded';
@@ -135,7 +135,7 @@ export const App = () => {
   const [restartRequired, setRestartRequired] = useState(false);
   const [restartMessage, setRestartMessage] = useState<string>();
   const [restartRunning, setRestartRunning] = useState(false);
-  const [activeRoute, setActiveRoute] = useState(routes[0].id);
+  const [activeRoute, setActiveRoute] = useState('security');
   const [developerMode, setDeveloperMode] = useState(false);
   const [diagnostics, setDiagnostics] = useState<{
     loading: boolean;
@@ -158,6 +158,44 @@ export const App = () => {
   const [securityRestartRequired, setSecurityRestartRequired] = useState(false);
   const [securityRestartMessage, setSecurityRestartMessage] = useState<string>();
   const [securityRestartRunning, setSecurityRestartRunning] = useState(false);
+
+  // Layout styles for sidebar navigation
+  const appLayoutStyle: React.CSSProperties = {
+    display: 'flex',
+    minHeight: '100vh',
+    backgroundColor: 'var(--bg-primary)',
+    fontFamily: 'var(--font-sans)',
+  };
+
+  const sidebarStyle: React.CSSProperties = {
+    width: '200px',
+    backgroundColor: 'var(--bg-secondary)',
+    borderRight: '1px solid var(--border)',
+    display: 'flex',
+    flexDirection: 'column',
+  };
+
+  const sidebarHeaderStyle: React.CSSProperties = {
+    padding: '1rem',
+    borderBottom: '1px solid var(--border)',
+  };
+
+  const sidebarNavStyle: React.CSSProperties = {
+    flex: 1,
+    overflowY: 'auto',
+    padding: '0.5rem 0',
+  };
+
+  const mainContentStyle: React.CSSProperties = {
+    flex: 1,
+    overflowY: 'auto',
+  };
+
+  const headerBannerStyle: React.CSSProperties = {
+    padding: '0.75rem 1.5rem',
+    backgroundColor: mode === 'raw' ? 'rgba(248, 113, 113, 0.1)' : 'rgba(14, 116, 144, 0.1)',
+    borderBottom: `1px solid ${mode === 'raw' ? 'var(--error)' : 'var(--accent)'}`,
+  };
 
   useEffect(() => {
     fetchStatus().then((data) => {
@@ -532,24 +570,6 @@ export const App = () => {
     </section>
   );
 
-  const renderSettings = () => (
-    <section style={pageContainerStyle}>
-      <SectionHeader title="Settings" />
-      <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-        <input
-          type="checkbox"
-          checked={developerMode}
-          onChange={(event) => setDeveloperMode(event.target.checked)}
-        />
-        Enable Developer Mode (reveals diagnostics)
-      </label>
-      <p style={{ color: 'var(--text-secondary)', maxWidth: '42ch', marginTop: '0.75rem', fontSize: '0.875rem' }}>
-        Diagnostics is gray-box functionality. Keep Developer Mode off for standard workflows and
-        only enable it when you need parity reports or container insights.
-      </p>
-    </section>
-  );
-
   /**
    * Security page renderer
    * Styled with Clawdia theme tokens (see theme.css)
@@ -662,82 +682,96 @@ export const App = () => {
     );
   };
 
-  const navRoutes = developerMode ? routes : routes.filter((route) => route.id !== 'diagnostics');
   const banner = getModeBanner(mode);
 
-  return (
-    <div>
-      <header>
-        <h1>OpenClaw Control Plane</h1>
-        <div
-          style={{
-            border: '1px solid #999',
-            padding: '0.75rem',
-            marginTop: '0.5rem',
-            background: mode === 'raw' ? '#ffe7e7' : '#f0f4ff',
-          }}
-        >
-          <strong>{banner.title}</strong>
-          <p>{banner.description}</p>
-        </div>
-      </header>
-      <nav style={{ marginTop: '1rem' }}>
-        {navRoutes.map((route) => (
-          <button
-            key={route.id}
-            onClick={() => setActiveRoute(route.id)}
-            style={{
-              marginRight: '0.5rem',
-              fontWeight: activeRoute === route.id ? 'bold' : 'normal',
-            }}
-          >
-            {route.label}
-          </button>
-        ))}
+  const renderSidebar = () => (
+    <aside style={sidebarStyle}>
+      <div style={sidebarHeaderStyle}>
+        <h1 style={{ fontSize: '1rem', fontWeight: 600, color: 'var(--text-primary)', margin: 0 }}>
+          OpenClaw
+        </h1>
+      </div>
+      <nav style={sidebarNavStyle}>
+        {sections.map((section, sectionIndex) => {
+          // Hide advanced section if not in developer mode
+          if (section.id === 'advanced' && !developerMode) {
+            return null;
+          }
+
+          const sectionRoutes = getRoutesBySection(section.id, developerMode);
+          if (sectionRoutes.length === 0) return null;
+
+          return (
+            <div key={section.id}>
+              <NavSection label={section.label} isFirst={sectionIndex === 0} />
+              {sectionRoutes.map((route) => (
+                <NavItem
+                  key={route.id}
+                  label={route.label}
+                  active={activeRoute === route.id}
+                  onClick={() => setActiveRoute(route.id)}
+                />
+              ))}
+            </div>
+          );
+        })}
       </nav>
-      <main style={{ marginTop: '1rem' }}>
-        {activeRoute === 'status' && (
-          <section>
-            <h2>Status</h2>
-            <p>TODO: Status KPIs and runtime health cards (v1).</p>
-          </section>
-        )}
-        {activeRoute === 'openclaw' && (
-          <section>
-            <h2>OpenClaw</h2>
-            <div>Embedded WebView placeholder</div>
-          </section>
-        )}
-        {activeRoute === 'providers' && (
-          <section>
-            <h2>Providers</h2>
-            <div>TODO: Provider picker + validation (v1)</div>
-          </section>
-        )}
-        {activeRoute === 'channels' && (
-          <section>
-            <h2>Channels</h2>
-            <div>TODO: Channel picker + metadata (v1)</div>
-          </section>
-        )}
-        {activeRoute === 'execution-mode' && renderExecutionMode()}
-        {activeRoute === 'security' && renderSecurity()}
-        {activeRoute === 'activity' && renderActivity()}
-        {activeRoute === 'logs' && (
-          <section>
-            <h2>Logs</h2>
-            <div>TODO: Logs streaming + filtering (v2)</div>
-          </section>
-        )}
-        {activeRoute === 'updates' && (
-          <section>
-            <h2>Updates</h2>
-            <div>TODO: Update channel status and release notes (v2)</div>
-          </section>
-        )}
-        {activeRoute === 'settings' && renderSettings()}
-        {activeRoute === 'diagnostics' && renderDiagnostics()}
-      </main>
+      <div style={{ padding: '0.75rem 1rem', borderTop: '1px solid var(--border)' }}>
+        <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.75rem', color: 'var(--text-secondary)', cursor: 'pointer' }}>
+          <input
+            type="checkbox"
+            checked={developerMode}
+            onChange={(event) => setDeveloperMode(event.target.checked)}
+          />
+          Developer Mode
+        </label>
+      </div>
+    </aside>
+  );
+
+  const renderPlaceholder = (title: string) => (
+    <section style={pageContainerStyle}>
+      <SectionHeader title={title} description="Coming soon." />
+    </section>
+  );
+
+  const renderMainContent = () => {
+    // Find current route
+    const currentRoute = routes.find((r) => r.id === activeRoute);
+
+    // Handle placeholder routes
+    if (currentRoute?.placeholder) {
+      return renderPlaceholder(currentRoute.label);
+    }
+
+    switch (activeRoute) {
+      case 'security':
+        return renderSecurity();
+      case 'execution-mode':
+        return renderExecutionMode();
+      case 'activity':
+        return renderActivity();
+      case 'diagnostics':
+        return renderDiagnostics();
+      default:
+        return renderPlaceholder('Page Not Found');
+    }
+  };
+
+  return (
+    <div style={appLayoutStyle}>
+      {renderSidebar()}
+      <div style={mainContentStyle}>
+        <header style={headerBannerStyle}>
+          <strong style={{ color: mode === 'raw' ? 'var(--error)' : 'var(--accent)', fontSize: '0.875rem' }}>
+            {banner.title}
+          </strong>
+          <p style={{ color: 'var(--text-secondary)', fontSize: '0.8rem', margin: '0.25rem 0 0' }}>
+            {banner.description}
+          </p>
+        </header>
+        <main>{renderMainContent()}</main>
+      </div>
     </div>
   );
 };
