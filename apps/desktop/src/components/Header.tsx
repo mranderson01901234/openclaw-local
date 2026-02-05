@@ -245,6 +245,8 @@ export function Header({
           onMouseEnter={() => setDrawerHovered(true)}
           onMouseLeave={() => setDrawerHovered(false)}
           title={drawerOpen ? 'Close drawer' : 'Open drawer'}
+          aria-expanded={drawerOpen}
+          aria-label={drawerOpen ? 'Close control drawer' : 'Open control drawer'}
         >
           {drawerOpen ? '\u00D7' : '\u2630'}
         </button>
