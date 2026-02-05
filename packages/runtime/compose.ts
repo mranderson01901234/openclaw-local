@@ -9,8 +9,12 @@ import {
   OPENCLAW_SERVICE_NAME,
 } from './constants';
 
+import type { SecurityMode } from '../contracts/agent';
+
 export type ComposeOptions = {
   env: Record<string, string>;
+  securityMode?: SecurityMode;
+  allowedPaths?: string[];
 };
 
 /**
@@ -59,19 +63,48 @@ export function quoteValue(raw: string): string {
   return `'${escaped}'`;
 }
 
+/** Base container path for allowed mounts */
+const MOUNT_BASE = '/mnt/openclaw/allowed';
+
+/**
+ * Generate volume mount lines for RAW_RESTRICTED mode.
+ * Paths are assumed to be pre-validated and sorted.
+ */
+function renderVolumeMounts(allowedPaths: string[]): string[] {
+  if (allowedPaths.length === 0) {
+    return [];
+  }
+
+  // Sort paths for deterministic ordering
+  const sortedPaths = [...allowedPaths].sort();
+
+  const lines = ['    volumes:'];
+  sortedPaths.forEach((hostPath, index) => {
+    const containerPath = `${MOUNT_BASE}/${index}`;
+    lines.push(`      - "${hostPath}:${containerPath}:rw"`);
+  });
+
+  return lines;
+}
+
 /**
  * Render a docker-compose YAML string for the OpenClaw service.
  * This is a pure function with no side effects.
  *
- * RAW mode guarantee: This function NEVER generates a `volumes:` section.
- * Any future change that adds volumes must be intentional and tested.
+ * RAW mode guarantee: This function NEVER generates a `volumes:` section
+ * unless securityMode is explicitly RAW_RESTRICTED with allowedPaths.
  */
 export function renderComposeYaml(options: ComposeOptions): string {
-  const { env } = options;
+  const { env, securityMode, allowedPaths } = options;
 
   const environmentLines = Object.entries(env).map(
     ([key, value]) => `      ${key}: ${quoteValue(value)}`,
   );
+
+  // Only add volumes for RAW_RESTRICTED mode
+  const volumeLines = securityMode === 'RAW_RESTRICTED' && allowedPaths
+    ? renderVolumeMounts(allowedPaths)
+    : [];
 
   const composeLines = [
     'version: "3.9"',
@@ -83,6 +116,7 @@ export function renderComposeYaml(options: ComposeOptions): string {
     `      - "127.0.0.1:${OPENCLAW_PORT}:${OPENCLAW_PORT}"`,
     environmentLines.length ? '    environment:' : '',
     ...environmentLines,
+    ...volumeLines,
     '',
   ];
 

@@ -251,6 +251,85 @@ describe('renderComposeYaml - special characters in env values are safe', () => 
 });
 
 // =============================================================================
+// PR-4: RAW_RESTRICTED MODE VOLUME TESTS
+// =============================================================================
+
+describe('renderComposeYaml - RAW_RESTRICTED with volumes', () => {
+  const env = {
+    OPENCLAW_EXECUTION_MODE: 'raw',
+    OPENCLAW_SECURITY_MODE: 'RAW_RESTRICTED',
+  };
+
+  const allowedPaths = ['/tmp/test-path-a', '/tmp/test-path-b'];
+
+  const composeYaml = renderComposeYaml({
+    env,
+    securityMode: 'RAW_RESTRICTED',
+    allowedPaths,
+  });
+
+  // Should have volumes section
+  assertEqual(hasVolumesSection(composeYaml), true, 'RAW_RESTRICTED should have volumes section');
+
+  // Should have correct mount format
+  assert(
+    composeYaml.includes('/tmp/test-path-a:/mnt/openclaw/allowed/0:rw'),
+    'should mount first path to /mnt/openclaw/allowed/0:rw'
+  );
+  assert(
+    composeYaml.includes('/tmp/test-path-b:/mnt/openclaw/allowed/1:rw'),
+    'should mount second path to /mnt/openclaw/allowed/1:rw'
+  );
+});
+
+describe('renderComposeYaml - RAW_RESTRICTED sorts paths deterministically', () => {
+  const env = { OPENCLAW_SECURITY_MODE: 'RAW_RESTRICTED' };
+
+  // Pass in reverse alphabetical order
+  const allowedPaths = ['/tmp/zzz', '/tmp/aaa'];
+
+  const composeYaml = renderComposeYaml({
+    env,
+    securityMode: 'RAW_RESTRICTED',
+    allowedPaths,
+  });
+
+  // After sorting, /tmp/aaa should be index 0
+  assert(
+    composeYaml.includes('/tmp/aaa:/mnt/openclaw/allowed/0:rw'),
+    '/tmp/aaa should be mounted at index 0 (sorted first)'
+  );
+  assert(
+    composeYaml.includes('/tmp/zzz:/mnt/openclaw/allowed/1:rw'),
+    '/tmp/zzz should be mounted at index 1 (sorted second)'
+  );
+});
+
+describe('renderComposeYaml - RAW mode still has no volumes', () => {
+  const env = {
+    OPENCLAW_EXECUTION_MODE: 'raw',
+    OPENCLAW_SECURITY_MODE: 'RAW',
+  };
+
+  // Even if allowedPaths provided, RAW mode should ignore them
+  const composeYaml = renderComposeYaml({
+    env,
+    securityMode: 'RAW',
+    allowedPaths: ['/tmp/should-be-ignored'],
+  });
+
+  assertEqual(hasVolumesSection(composeYaml), false, 'RAW mode should have NO volumes even with allowedPaths');
+});
+
+describe('renderComposeYaml - default (no securityMode) has no volumes', () => {
+  const env = { OPENCLAW_EXECUTION_MODE: 'raw' };
+
+  const composeYaml = renderComposeYaml({ env });
+
+  assertEqual(hasVolumesSection(composeYaml), false, 'default (no securityMode) should have no volumes');
+});
+
+// =============================================================================
 // Report results
 // =============================================================================
 
