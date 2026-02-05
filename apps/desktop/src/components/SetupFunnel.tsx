@@ -149,6 +149,33 @@ export const SetupFunnel = ({
     setExpandedStep(activeStep);
   }, [activeStep]);
 
+  // Check configured providers on mount
+  useEffect(() => {
+    if (!agentConnected) return;
+
+    const checkProviderStatus = async () => {
+      try {
+        // Check if the current provider has a key configured
+        if (providerId) {
+          const response = await fetch(
+            `http://localhost:3847/provider/status?providerId=${encodeURIComponent(providerId)}`
+          );
+          if (response.ok) {
+            const data = await response.json();
+            if (data.configured) {
+              setConfiguredProviderIds((prev) => new Set(prev).add(providerId));
+              setProviderSaved(true);
+            }
+          }
+        }
+      } catch {
+        // Ignore errors - just means we couldn't check status
+      }
+    };
+
+    checkProviderStatus();
+  }, [agentConnected, providerId]);
+
   const parseAllowedPaths = (value: string): string[] =>
     value
       .split(/[\n,;]+/)
