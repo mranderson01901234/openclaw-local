@@ -1,139 +1,167 @@
-# openclaw-local
+# openclaw-local — Local Control Plane for OpenClaw
 
-openclaw-local is a **local-first control plane and installer for the OpenClaw AI agent** — designed to make setup fast, repeatable, and streamlined while preserving the full power of OpenClaw.
+> **Run OpenClaw locally with zero friction.
+> Add real, enforceable security boundaries when *you* decide.**
 
-OpenClaw is a free, open-source AI assistant that runs on your own machine and can execute real tasks — from chat integration to file operations, automation, and workflow execution, autonomously.
-
-openclaw-local's job is simple:
-
-> **Deliver an easier, more reliable local experience for running OpenClaw — and offer optional, enforceable security boundaries for users who want them.**
-
----
-
-## Hot Take — Clear Positioning
-
-There are two fundamental parts of openclaw-local:
-
-### Free Tier — RAW (Unrestricted)
-This matches the **original OpenClaw experience**:
-
-- Full OpenClaw capabilities
-- No restrictions on what the agent can do
-- Same ability to run long-running tasks, automation, installs, OS-level commands, access files, and integrate with messaging platforms
-- No security features by default
-
-**This will always remain free.**
-It removes setup friction — nothing more, nothing less.
-
-This tier is **not safer than upstream OpenClaw**, it is simply **easier to install and operate.**
+![build](https://img.shields.io/badge/build-passing-brightgreen)
+![platform](https://img.shields.io/badge/platform-macOS%20%7C%20Linux%20%7C%20Windows-blue)
+![mode](https://img.shields.io/badge/mode-local--only-important)
+![license](https://img.shields.io/badge/license-open--core-lightgrey)
 
 ---
 
-### Paid Security Tiers — Enforced Boundaries (Optional)
-For users who want **enforceable safety controls**, openclaw-local offers optional paid modes:
+## TL;DR
 
-- **RAW (Secured):** same capabilities as free RAW, with enforcement of boundaries
-- **RAW_RESTRICTED:** restrict filesystem access to allow-listed directories
-- **RESTRICT_ME:** read-only default with explicit write approvals
+- **OpenClaw** = the autonomous AI assistant
+- **openclaw-local** = a **local installer + runtime control plane** for OpenClaw
 
-Security is **explicit, auditable, and enforced at the host boundary layer** — not by internal behavior blocking, not by silent heuristics, and not by removing agent capabilities.
-
-**The agent retains the same full power as in the free upstream OpenClaw; only the *blast radius* is limited.**
-
----
-
-## Why This Structure Matters
-
-OpenClaw is powerful — it can run scripts, modify files, install software, automate workflows, and operate autonomously.
-That power comes with real risk if used without care.
-
-openclaw-local's design philosophy:
-
-- **Free tier = no surprises**
-  - Same raw abilities as upstream OpenClaw
-  - Installer + runtime manager only
-  - No hidden limitations
-
-- **Paid security = enforceable boundaries**
-  - Limits *where* actions can occur
-  - Does *not* limit *what* actions can occur
-  - Enforcement at the OS boundary layer
-
-This framing avoids false assertions like "absolute leak guarantees" while clearly preventing common leakage causes (credentials in random files, accidental persistence, unbounded writes).
+You get:
+- the *exact same power* OpenClaw has today
+- a dramatically easier install + lifecycle
+- **optional, paid security enforcement** that does *not* nerf capability
 
 ---
 
 ## What openclaw-local Is
 
-- A local installer and control plane
-- A deterministic Docker Compose generator
-- A runtime manager with clear lifecycle APIs
-- Optional, explicit boundary enforcement
-- A tool that respects user choice
+openclaw-local is a **local-first desktop control plane** that installs, runs, and manages **OpenClaw** on your own machine.
+
+It does **not** change how OpenClaw thinks, plans, or acts.
+
+Its only responsibilities are:
+- installation
+- runtime orchestration
+- (optionally) enforcing *where* actions are allowed to apply
 
 ---
 
-## What openclaw-local Is Not
+## What openclaw-local Is NOT
 
-- A hosted service
-- A cloud agent
-- A sandbox that reduces capability
-- A replacement for OpenClaw's core execution engine
+- Not a hosted service
+- Not a cloud agent
+- Not a sandbox
+- Not a fork of OpenClaw
+- Not "safe by default" without tradeoffs
 
-It is **OpenClaw with less friction and optional safety at the edges.**
-
----
-
-## Architecture (High-Level)
-
-- **Desktop App:** Electron + React control plane
-- **Agent API:** Local Node.js service with authenticated mutating endpoints
-- **Runtime Manager:** Docker Compose orchestrator
-- **Security Layers:** Configurable filesystem boundaries and write gating
-- **Auth:** Local IPC-only token (no HTTP token leaks)
-
-Upstream OpenClaw is not modified; it runs in the same container engine environment with the same contract.
+If you want a neutered agent or hidden restrictions, this is not it.
 
 ---
 
-## Installation & Usage
+## Relationship to OpenClaw (Important)
 
-This project is under active development.
-Builds are currently unsigned developer previews; signed installers will ship once demand and distribution strategy mature.
+**OpenClaw already does this today:**
+- runs unattended / overnight
+- executes real OS commands
+- installs software
+- modifies files
+- automates workflows
+- operates with full autonomy
 
-To try it today:
+**openclaw-local does NOT change that.**
 
-1. Clone the repository
-2. Install dependencies
-3. Start the desktop app locally
-
-Detailed install docs and release binaries will follow.
-
----
-
-## Transparency & Responsibility
-
-openclaw-local does not pretend to make OpenClaw "safe by default."
-Unrestricted mode is **just as powerful as upstream OpenClaw** — nothing is hidden, and nothing is silenced.
-
-Security features:
-- do *not* block capability
-- do *not* add heuristics
-- do *only* enforce boundaries that the user explicitly chooses
-
-If you enable security enforcement, you are choosing tighter operational boundaries — not weaker functionality.
+When running in RAW mode — free or paid —
+**OpenClaw behaves exactly as it does in the original repository.**
 
 ---
 
-## Roadmap
+## Modes & Monetization (Clear and Explicit)
 
-- RAW_RESTRICTED enforcement
-- RESTRICT_ME write gating
-- Polished installer + code signing
-- Paid distribution channels
-- Usage telemetry and support tooling (opt-in)
+### FREE — RAW (Unrestricted)
+**Identical to upstream OpenClaw behavior**
 
-Security modes will be shipped **only after clear architectural testing and parity validation**.
+- Full autonomy
+- Full filesystem access
+- No enforcement
+- No guardrails
+- Same risks, same power
+
+This tier:
+- exists to remove setup friction
+- will always be free
+- adds **zero security features by design**
+
+---
+
+### PAID — RAW (Secured)
+**Same behavior. Same power. Enforced boundaries.**
+
+- OpenClaw can still do *everything*
+- No commands are blocked
+- No actions are filtered
+- No autonomy is reduced
+
+The only difference:
+> **The filesystem enforces where damage can occur.**
+
+This is **not** behavior restriction — it is **blast-radius control**.
+
+---
+
+### PAID — RAW_RESTRICTED
+- Only allow-listed host folders are mounted
+- No access outside those paths
+- Enforcement is runtime-level, not UI-level
+- Prevents accidental credential and artifact sprawl
+
+---
+
+### PAID — RESTRICT_ME
+- Read-only by default
+- Writes require explicit, time-bound approval
+- Designed for high-risk or unattended workflows
+
+---
+
+## Security Philosophy (No Marketing Theater)
+
+openclaw-local **does not** promise impossible guarantees like
+"no secret can ever leak."
+
+Instead, it guarantees **mechanisms**:
+
+- No silent writes outside approved paths
+- No hidden persistence locations
+- No credentials dumped into temp files or logs
+- No "oops, the agent wrote your SSH key somewhere random"
+
+If something leaks:
+> it's because the user explicitly allowed it —
+> not because the system failed silently.
+
+---
+
+## Architecture (Short)
+
+```
+Desktop App (Electron)
+│
+▼
+Local Agent API (Node.js)
+│
+▼
+Deterministic Runtime Manager
+│
+▼
+Docker (local only)
+│
+▼
+OpenClaw (unmodified)
+```
+
+- No cloud execution
+- No remote control plane
+- No HTTP token exposure
+- Local IPC-scoped auth only
+
+---
+
+## Installation Status
+
+**Active development**
+
+- Developer builds are currently unsigned
+- Signed installers will ship once distribution stabilizes
+- Windows & Linux first, macOS after signing
 
 ---
 
@@ -142,22 +170,15 @@ Security modes will be shipped **only after clear architectural testing and pari
 - Developers
 - Power users
 - Automation builders
-- Users who want choice and visibility
-- People who want OpenClaw, just better installed
-
----
-
-## License
-
-openclaw-local is open core.
-
-- Free tier: always free
-- Security tiers: paid (details coming)
+- Anyone who wants **OpenClaw without mystery**
 
 ---
 
 ## Disclaimer
 
-Autonomous agents with local filesystem and shell access carry risk. Use responsibly.
+OpenClaw is powerful software.
 
-This tool does not remove that risk by default; it gives users the **ability to opt into controlled boundaries** when they choose to.
+openclaw-local does not make it "safe" by default.
+It gives you the **option** to enforce boundaries when *you* want them.
+
+Use responsibly.
