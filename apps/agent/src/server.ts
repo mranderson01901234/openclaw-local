@@ -9,6 +9,7 @@ import { captureContainerSnapshot } from '../../../packages/runtime/parity/inspe
 import { runParityCheck } from '../../../packages/runtime/parity/parity-check';
 import { RuntimeError } from '../../../packages/runtime/errors';
 import { RUNTIME_DIR } from '../../../packages/runtime/constants';
+import { runGatewayPreflight } from '../../../packages/runtime/preflight';
 import type { AgentConfig, ExecutionMode } from '../../../packages/contracts/agent';
 import type { LLMProvider, MessagingChannel } from '../../../packages/contracts/types';
 import type { RuntimeWarning } from './guided/types';
@@ -111,6 +112,19 @@ app.post('/start', async (req, res) => {
     res.status(400).json({ error: 'config required' });
     return;
   }
+
+  // Run gateway config preflight before starting runtime
+  const preflightResult = runGatewayPreflight();
+  if (!preflightResult.ok) {
+    res.status(400).json({
+      ok: false,
+      code: 'PREFLIGHT_FAILED',
+      message: preflightResult.error || 'Gateway config preflight failed',
+      details: preflightResult,
+    });
+    return;
+  }
+
   const provider = resolveProvider(currentConfig.providerId);
   const channel = resolveChannel(currentConfig.channelId);
   if (!provider || !channel) {
@@ -120,7 +134,7 @@ app.post('/start', async (req, res) => {
   runtime = new RuntimeManager(currentConfig, provider, channel);
   await attachGuidedModeIfNeeded(runtime);
   runtime.start();
-  res.json({ success: true });
+  res.json({ success: true, preflight: preflightResult });
 });
 
 app.post('/stop', (req, res) => {
@@ -130,8 +144,20 @@ app.post('/stop', (req, res) => {
 });
 
 app.post('/restart', (req, res) => {
+  // Run gateway config preflight before restarting runtime
+  const preflightResult = runGatewayPreflight();
+  if (!preflightResult.ok) {
+    res.status(400).json({
+      ok: false,
+      code: 'PREFLIGHT_FAILED',
+      message: preflightResult.error || 'Gateway config preflight failed',
+      details: preflightResult,
+    });
+    return;
+  }
+
   runtime?.restart();
-  res.json({ success: true });
+  res.json({ success: true, preflight: preflightResult });
 });
 
 app.get('/logs', (req, res) => {

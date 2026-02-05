@@ -3,7 +3,8 @@ export type RuntimeErrorCode =
   | 'DOCKER_NOT_RUNNING'
   | 'WSL2_NOT_ENABLED'
   | 'COMPOSE_FAILED'
-  | 'PORT_UNREACHABLE';
+  | 'PORT_UNREACHABLE'
+  | 'PREFLIGHT_FAILED';
 
 export class RuntimeError extends Error {
   constructor(
