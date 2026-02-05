@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { routes } from './routes';
+import { Button, Card, Badge, Select, SectionHeader, pageContainerStyle, flexColumnStyle, gapMdStyle } from './ui';
 import './styles/theme.css';
 
 type ExecutionMode = 'raw' | 'guided' | 'guarded';
@@ -346,10 +347,10 @@ export const App = () => {
       return <p>Enable Developer Mode to access diagnostics and parity information.</p>;
     }
     return (
-      <div>
-        <h2>Diagnostics</h2>
+      <div style={pageContainerStyle}>
+        <SectionHeader title="Diagnostics" />
         {diagnostics.loading && <p>Loading diagnostics payload...</p>}
-        {diagnostics.error && <p style={{ color: 'red' }}>{diagnostics.error}</p>}
+        {diagnostics.error && <p style={{ color: 'var(--error)' }}>{diagnostics.error}</p>}
         {diagnostics.dockerInfo && (
           <section>
             <h3>Runtime status</h3>
@@ -398,7 +399,7 @@ export const App = () => {
               style={{
                 fontWeight: 'bold',
                 marginBottom: '0.5rem',
-                color: diagnostics.parityReport.pass ? 'green' : 'darkred',
+                color: diagnostics.parityReport.pass ? 'var(--success)' : 'var(--error)',
               }}
             >
               {diagnostics.parityReport.pass ? 'PASS' : 'FAIL'}
@@ -430,15 +431,15 @@ export const App = () => {
               </li>
             ))}
           </ul>
-          <button type="button" onClick={exportDiagnostics}>
+          <Button variant="secondary" onClick={exportDiagnostics}>
             Export checklist + parity report
-          </button>
+          </Button>
         </section>
         <section>
           <h3>Manual validations (not automated)</h3>
           <ul>
             <li>Verifying behavioral equivalence of agent output</li>
-            <li>Validating “feels identical” startup behavior compared to upstream</li>
+            <li>Validating "feels identical" startup behavior compared to upstream</li>
             <li>Checking upstream undocumented defaults or runtime secrets</li>
             <li>Verifying messaging platform behavior end-to-end</li>
           </ul>
@@ -447,57 +448,84 @@ export const App = () => {
     );
   };
 
+  const executionModeOptions = [
+    { value: 'raw', label: 'RAW (Unrestricted)' },
+    { value: 'guided', label: 'GUIDED (Warnings only)' },
+    { value: 'guarded', label: 'GUARDED (Pending enforcement)' },
+  ];
+
   const renderExecutionMode = () => (
-    <section>
-      <h2>Execution mode controls</h2>
-      <p>The agent retains the selected mode until you restart the runtime.</p>
-      <div>
-        <label>
-          Mode:&nbsp;
-          <select value={modeChoice} onChange={handleModeSelect} disabled={modeUpdating}>
-            <option value="raw">RAW (Unrestricted)</option>
-            <option value="guided">GUIDED (Warnings only)</option>
-            <option value="guarded">GUARDED (Pending enforcement)</option>
-          </select>
+    <section style={pageContainerStyle}>
+      <SectionHeader
+        title="Execution Mode"
+        description="Execution Mode controls warnings and enforcement behavior. It does not change filesystem access—Security does."
+      />
+      <p style={{ marginBottom: '1rem', color: 'var(--text-secondary)', fontSize: '0.875rem' }}>
+        The agent retains the selected mode until you restart the runtime.
+      </p>
+      <div style={{ marginBottom: '1rem' }}>
+        <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+          Mode:
+          <Select
+            options={executionModeOptions}
+            value={modeChoice}
+            onChange={handleModeSelect as React.ChangeEventHandler<HTMLSelectElement>}
+            disabled={modeUpdating}
+          />
         </label>
         {modeUpdating && <span style={{ marginLeft: '1rem' }}>Updating...</span>}
       </div>
-      <p>
+      <p style={{ color: 'var(--text-secondary)', fontSize: '0.875rem' }}>
         Switching to RAW explicitly disables any guardrails. Guided mode shows warnings, but runtime
         behavior remains unchanged.
       </p>
-      {modeError && <p style={{ color: 'red' }}>{modeError}</p>}
+      {modeError && <p style={{ color: 'var(--error)' }}>{modeError}</p>}
       {restartRequired && (
         <div style={{ marginTop: '1rem' }}>
           <p>Restart required for the new execution mode to apply.</p>
-          <button type="button" onClick={handleRestart} disabled={restartRunning}>
-            {restartRunning ? 'Restarting…' : 'Restart runtime'}
-          </button>
+          <Button variant="primary" onClick={handleRestart} disabled={restartRunning}>
+            {restartRunning ? 'Restarting...' : 'Restart runtime'}
+          </Button>
           {restartMessage && <p>{restartMessage}</p>}
         </div>
       )}
     </section>
   );
 
+  const getSeverityBadgeVariant = (severity: RuntimeWarning['severity']): 'warning' | 'info' | 'success' => {
+    switch (severity) {
+      case 'warning':
+        return 'warning';
+      case 'debug':
+        return 'info';
+      case 'info':
+      default:
+        return 'success';
+    }
+  };
+
   const renderActivity = () => (
-    <section>
-      <h2>Activity</h2>
-      {warningsStamp && <p>Last refreshed: {warningsStamp}</p>}
-      {warningsLoading && <p>Loading guided warnings…</p>}
-      {warningsError && <p style={{ color: 'red' }}>{warningsError}</p>}
+    <section style={pageContainerStyle}>
+      <SectionHeader title="Activity" />
+      {warningsStamp && <p style={{ color: 'var(--text-secondary)', fontSize: '0.875rem' }}>Last refreshed: {warningsStamp}</p>}
+      {warningsLoading && <p>Loading guided warnings...</p>}
+      {warningsError && <p style={{ color: 'var(--error)' }}>{warningsError}</p>}
       {!warningsLoading && warnings.length === 0 && <p>No guided warnings recorded yet.</p>}
-      <ul>
+      <ul style={{ listStyle: 'none', padding: 0 }}>
         {warnings.map((warning) => (
-          <li key={`${warning.event}-${warning.timestamp}`}>
-            <strong>[{warning.severity.toUpperCase()}]</strong> {warning.message}
+          <li key={`${warning.event}-${warning.timestamp}`} style={{ marginBottom: '1rem' }}>
+            <Badge variant={getSeverityBadgeVariant(warning.severity)}>
+              {warning.severity.toUpperCase()}
+            </Badge>{' '}
+            {warning.message}
             <br />
-            <em>
-              {warning.event} • {new Date(warning.timestamp).toLocaleString()}
+            <em style={{ color: 'var(--text-secondary)', fontSize: '0.875rem' }}>
+              {warning.event} - {new Date(warning.timestamp).toLocaleString()}
             </em>
           </li>
         ))}
       </ul>
-      <p>
+      <p style={{ color: 'var(--text-secondary)', fontSize: '0.875rem' }}>
         Guided mode warnings do not block runtime behavior—they simply highlight events so you can
         observe what the agent is doing.
       </p>
@@ -505,17 +533,17 @@ export const App = () => {
   );
 
   const renderSettings = () => (
-    <section>
-      <h2>Settings</h2>
-      <label>
+    <section style={pageContainerStyle}>
+      <SectionHeader title="Settings" />
+      <label style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
         <input
           type="checkbox"
           checked={developerMode}
           onChange={(event) => setDeveloperMode(event.target.checked)}
-        />{' '}
+        />
         Enable Developer Mode (reveals diagnostics)
       </label>
-      <p style={{ color: '#555', maxWidth: '42ch' }}>
+      <p style={{ color: 'var(--text-secondary)', maxWidth: '42ch', marginTop: '0.75rem', fontSize: '0.875rem' }}>
         Diagnostics is gray-box functionality. Keep Developer Mode off for standard workflows and
         only enable it when you need parity reports or container insights.
       </p>
@@ -528,47 +556,7 @@ export const App = () => {
    * Token source: /home/dp/Desktop/clawdia/src/renderer/styles.css
    */
   const renderSecurity = () => {
-    // Inline styles using CSS variables from theme.css
-    const pageStyle: React.CSSProperties = {
-      fontFamily: 'var(--font-sans)',
-      color: 'var(--text-primary)',
-      backgroundColor: 'var(--bg-primary)',
-      padding: '1.5rem',
-      minHeight: '100%',
-      borderRadius: 'var(--radius-lg)',
-    };
-
-    const headingStyle: React.CSSProperties = {
-      fontSize: '1.5rem',
-      fontWeight: 600,
-      marginBottom: '0.5rem',
-      color: 'var(--text-primary)',
-    };
-
-    const subheadingStyle: React.CSSProperties = {
-      fontSize: '0.875rem',
-      color: 'var(--text-secondary)',
-      marginBottom: '1.5rem',
-    };
-
-    const cardsContainerStyle: React.CSSProperties = {
-      display: 'flex',
-      flexDirection: 'column',
-      gap: '1rem',
-      maxWidth: '600px',
-    };
-
-    const getCardStyle = (isSelected: boolean, isDisabled: boolean): React.CSSProperties => ({
-      backgroundColor: isSelected ? 'var(--accent-subtle)' : 'var(--bg-secondary)',
-      border: `2px solid ${isSelected ? 'var(--accent)' : 'var(--border)'}`,
-      borderRadius: 'var(--radius-lg)',
-      padding: '1.25rem',
-      cursor: isDisabled ? 'not-allowed' : 'pointer',
-      opacity: isDisabled ? 0.5 : 1,
-      transition: 'var(--transition-fast)',
-      boxShadow: isSelected ? 'var(--shadow-md)' : 'var(--shadow-sm)',
-    });
-
+    // Component-specific styles (not covered by primitives)
     const cardTitleStyle: React.CSSProperties = {
       fontSize: '1.125rem',
       fontWeight: 600,
@@ -583,28 +571,6 @@ export const App = () => {
       fontSize: '0.875rem',
       color: 'var(--text-secondary)',
       lineHeight: 1.5,
-    };
-
-    const warningBadgeStyle: React.CSSProperties = {
-      display: 'inline-block',
-      fontSize: '0.75rem',
-      fontWeight: 500,
-      color: 'var(--warning)',
-      backgroundColor: 'rgba(251, 191, 36, 0.15)',
-      padding: '0.125rem 0.5rem',
-      borderRadius: 'var(--radius-sm)',
-      marginTop: '0.5rem',
-    };
-
-    const disabledBadgeStyle: React.CSSProperties = {
-      display: 'inline-block',
-      fontSize: '0.75rem',
-      fontWeight: 500,
-      color: 'var(--text-tertiary)',
-      backgroundColor: 'var(--bg-tertiary)',
-      padding: '0.25rem 0.75rem',
-      borderRadius: 'var(--radius-sm)',
-      marginTop: '0.75rem',
     };
 
     const selectedIndicatorStyle: React.CSSProperties = {
@@ -623,52 +589,25 @@ export const App = () => {
       maxWidth: '600px',
     };
 
-    const restartBannerTextStyle: React.CSSProperties = {
-      color: 'var(--warning)',
-      fontSize: '0.875rem',
-      marginBottom: '0.75rem',
-    };
-
-    const buttonStyle: React.CSSProperties = {
-      backgroundColor: 'var(--accent)',
-      color: '#fff',
-      border: 'none',
-      borderRadius: 'var(--radius-md)',
-      padding: '0.5rem 1rem',
-      fontSize: '0.875rem',
-      fontWeight: 500,
-      cursor: 'pointer',
-      transition: 'var(--transition-fast)',
-    };
-
-    const errorStyle: React.CSSProperties = {
-      color: 'var(--error)',
-      fontSize: '0.875rem',
-      marginTop: '1rem',
-    };
-
     return (
-      <section style={pageStyle}>
-        <h2 style={headingStyle}>Security Mode</h2>
-        <p style={subheadingStyle}>
-          Choose how OpenClaw handles file system and automation access.
-        </p>
+      <section style={pageContainerStyle}>
+        <SectionHeader
+          title="Security Mode"
+          description="Choose how OpenClaw handles file system and automation access."
+        />
 
-        <div style={cardsContainerStyle}>
+        <div style={{ ...flexColumnStyle, ...gapMdStyle, maxWidth: '600px' }}>
           {SECURITY_MODE_OPTIONS.map((option) => {
             const isSelected = securityModeChoice === option.id;
             const isDisabled = option.disabled ?? false;
 
             return (
-              <div
+              <Card
                 key={option.id}
-                style={getCardStyle(isSelected, isDisabled)}
-                onClick={() => !isDisabled && handleSecurityModeSelect(option.id)}
-                onKeyDown={(e) => e.key === 'Enter' && !isDisabled && handleSecurityModeSelect(option.id)}
-                role="button"
-                tabIndex={isDisabled ? -1 : 0}
-                aria-pressed={isSelected}
-                aria-disabled={isDisabled}
+                selectable
+                selected={isSelected}
+                disabled={isDisabled}
+                onClick={() => handleSecurityModeSelect(option.id)}
               >
                 <div style={cardTitleStyle}>
                   {isSelected && <span style={selectedIndicatorStyle} />}
@@ -676,37 +615,46 @@ export const App = () => {
                 </div>
                 <p style={cardDescStyle}>{option.description}</p>
                 {option.warning && !isDisabled && (
-                  <span style={warningBadgeStyle}>{option.warning}</span>
+                  <Badge variant="warning" style={{ marginTop: '0.5rem' }}>
+                    {option.warning}
+                  </Badge>
                 )}
                 {isDisabled && option.disabledReason && (
-                  <span style={disabledBadgeStyle}>{option.disabledReason}</span>
+                  <Badge variant="info" style={{ marginTop: '0.75rem' }}>
+                    {option.disabledReason}
+                  </Badge>
                 )}
-              </div>
+              </Card>
             );
           })}
         </div>
 
         {securityModeUpdating && (
-          <p style={{ ...subheadingStyle, marginTop: '1rem' }}>Saving...</p>
+          <p style={{ color: 'var(--text-secondary)', fontSize: '0.875rem', marginTop: '1rem' }}>Saving...</p>
         )}
 
-        {securityModeError && <p style={errorStyle}>{securityModeError}</p>}
+        {securityModeError && (
+          <p style={{ color: 'var(--error)', fontSize: '0.875rem', marginTop: '1rem' }}>
+            {securityModeError}
+          </p>
+        )}
 
         {securityRestartRequired && (
           <div style={restartBannerStyle}>
-            <p style={restartBannerTextStyle}>
+            <p style={{ color: 'var(--warning)', fontSize: '0.875rem', marginBottom: '0.75rem' }}>
               Restart required for the new security mode to take effect.
             </p>
-            <button
-              type="button"
-              style={buttonStyle}
+            <Button
+              variant="primary"
               onClick={handleSecurityRestart}
               disabled={securityRestartRunning}
             >
               {securityRestartRunning ? 'Restarting...' : 'Restart runtime'}
-            </button>
+            </Button>
             {securityRestartMessage && (
-              <p style={{ ...subheadingStyle, marginTop: '0.75rem' }}>{securityRestartMessage}</p>
+              <p style={{ color: 'var(--text-secondary)', fontSize: '0.875rem', marginTop: '0.75rem' }}>
+                {securityRestartMessage}
+              </p>
             )}
           </div>
         )}
