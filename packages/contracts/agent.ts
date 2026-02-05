@@ -20,3 +20,5 @@ export interface AgentLogsFilter {
 }
 
 export type ExecutionMode = 'raw' | 'guided' | 'guarded';
+
+export type SecurityMode = 'RAW' | 'RAW_RESTRICTED' | 'RESTRICT_ME';

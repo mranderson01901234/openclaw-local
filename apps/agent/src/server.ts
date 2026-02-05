@@ -10,7 +10,7 @@ import { runParityCheck } from '../../../packages/runtime/parity/parity-check';
 import { RuntimeError } from '../../../packages/runtime/errors';
 import { RUNTIME_DIR } from '../../../packages/runtime/constants';
 import { runGatewayPreflight } from '../../../packages/runtime/preflight';
-import type { AgentConfig, ExecutionMode } from '../../../packages/contracts/agent';
+import type { AgentConfig, ExecutionMode, SecurityMode } from '../../../packages/contracts/agent';
 import type { LLMProvider, MessagingChannel } from '../../../packages/contracts/types';
 import type { RuntimeWarning } from './guided/types';
 
@@ -19,32 +19,65 @@ app.use(express.json());
 
 const AGENT_CONFIG_PATH = path.join(RUNTIME_DIR, 'agent-config.json');
 const VALID_EXECUTION_MODES: ExecutionMode[] = ['raw', 'guided', 'guarded'];
+const VALID_SECURITY_MODES: SecurityMode[] = ['RAW', 'RAW_RESTRICTED', 'RESTRICT_ME'];
 
 const ensureRuntimeDirExists = () => {
   fs.mkdirSync(RUNTIME_DIR, { recursive: true });
 };
 
-const persistExecutionMode = (mode: ExecutionMode) => {
+type AgentConfigFile = {
+  executionMode?: ExecutionMode;
+  securityMode?: SecurityMode;
+};
+
+const loadAgentConfigFile = (): AgentConfigFile => {
+  try {
+    const raw = fs.readFileSync(AGENT_CONFIG_PATH, 'utf-8');
+    return JSON.parse(raw) as AgentConfigFile;
+  } catch {
+    return {};
+  }
+};
+
+const saveAgentConfigFile = (config: AgentConfigFile) => {
   ensureRuntimeDirExists();
-  fs.writeFileSync(AGENT_CONFIG_PATH, JSON.stringify({ executionMode: mode }, null, 2), 'utf-8');
+  fs.writeFileSync(AGENT_CONFIG_PATH, JSON.stringify(config, null, 2), 'utf-8');
+};
+
+const persistExecutionMode = (mode: ExecutionMode) => {
+  const config = loadAgentConfigFile();
+  config.executionMode = mode;
+  saveAgentConfigFile(config);
+};
+
+const persistSecurityMode = (mode: SecurityMode) => {
+  const config = loadAgentConfigFile();
+  config.securityMode = mode;
+  saveAgentConfigFile(config);
 };
 
 const loadExecutionMode = (): ExecutionMode => {
-  try {
-    const raw = fs.readFileSync(AGENT_CONFIG_PATH, 'utf-8');
-    const parsed = JSON.parse(raw);
-    if (parsed?.executionMode && VALID_EXECUTION_MODES.includes(parsed.executionMode)) {
-      return parsed.executionMode;
-    }
-  } catch {
-    // ignore; we will reset to default below
+  const config = loadAgentConfigFile();
+  if (config.executionMode && VALID_EXECUTION_MODES.includes(config.executionMode)) {
+    return config.executionMode;
   }
   const fallback: ExecutionMode = 'raw';
   persistExecutionMode(fallback);
   return fallback;
 };
 
+const loadSecurityMode = (): SecurityMode => {
+  const config = loadAgentConfigFile();
+  if (config.securityMode && VALID_SECURITY_MODES.includes(config.securityMode)) {
+    return config.securityMode;
+  }
+  const fallback: SecurityMode = 'RAW';
+  persistSecurityMode(fallback);
+  return fallback;
+};
+
 let executionMode: ExecutionMode = loadExecutionMode();
+let securityMode: SecurityMode = loadSecurityMode();
 let currentConfig: AgentConfig | null = null;
 let runtime: RuntimeManager | null = null;
 
@@ -75,6 +108,7 @@ app.get('/status', (req, res) => {
   res.json({
     running: Boolean(runtime),
     mode: executionMode,
+    securityMode: securityMode,
   });
 });
 
@@ -96,6 +130,28 @@ app.post('/execution-mode', (req, res) => {
     success: true,
     mode: executionMode,
     restartRequired: true,
+  });
+});
+
+app.get('/security-mode', (req, res) => {
+  res.json({ securityMode: securityMode });
+});
+
+app.post('/security-mode', (req, res) => {
+  const nextMode = req.body.securityMode as SecurityMode;
+  if (!VALID_SECURITY_MODES.includes(nextMode)) {
+    res.status(400).json({ error: 'invalid security mode' });
+    return;
+  }
+  const changed = securityMode !== nextMode;
+  if (changed) {
+    securityMode = nextMode;
+    persistSecurityMode(nextMode);
+  }
+  res.json({
+    success: true,
+    securityMode: securityMode,
+    restartRequired: changed,
   });
 });
 

@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { routes } from './routes';
+import './theme.css';
 
 type ExecutionMode = 'raw' | 'guided' | 'guarded';
+type SecurityMode = 'RAW' | 'RAW_RESTRICTED' | 'RESTRICT_ME';
 
 type DockerInfo = {
   dockerDetected: boolean;
@@ -69,6 +71,38 @@ const fetchStatus = async () => {
   return res.json();
 };
 
+/**
+ * Security mode option metadata
+ * Used by the Security page to render option cards
+ */
+const SECURITY_MODE_OPTIONS: Array<{
+  id: SecurityMode;
+  title: string;
+  description: string;
+  warning?: string;
+  disabled?: boolean;
+  disabledReason?: string;
+}> = [
+  {
+    id: 'RAW',
+    title: 'RAW',
+    description: 'Full access. Unrestricted automation.',
+    warning: 'Advanced users only.',
+  },
+  {
+    id: 'RAW_RESTRICTED',
+    title: 'RAW with Restrictions',
+    description: 'Unrestricted access inside selected folders and subfolders only.',
+    disabled: true,
+    disabledReason: 'Folder selection coming next',
+  },
+  {
+    id: 'RESTRICT_ME',
+    title: 'Restrict Me',
+    description: 'Read access by default. Write access will require session approval.',
+  },
+];
+
 const getModeBanner = (mode: ExecutionMode) => {
   switch (mode) {
     case 'guided':
@@ -115,10 +149,23 @@ export const App = () => {
   const [warningsError, setWarningsError] = useState<string>();
   const [warningsStamp, setWarningsStamp] = useState<string>();
 
+  // Security mode state
+  const [securityMode, setSecurityMode] = useState<SecurityMode>('RAW');
+  const [securityModeChoice, setSecurityModeChoice] = useState<SecurityMode>('RAW');
+  const [securityModeError, setSecurityModeError] = useState<string>();
+  const [securityModeUpdating, setSecurityModeUpdating] = useState(false);
+  const [securityRestartRequired, setSecurityRestartRequired] = useState(false);
+  const [securityRestartMessage, setSecurityRestartMessage] = useState<string>();
+  const [securityRestartRunning, setSecurityRestartRunning] = useState(false);
+
   useEffect(() => {
     fetchStatus().then((data) => {
       setMode(data.mode);
       setModeChoice(data.mode);
+      if (data.securityMode) {
+        setSecurityMode(data.securityMode);
+        setSecurityModeChoice(data.securityMode);
+      }
     });
   }, []);
 
@@ -245,6 +292,52 @@ export const App = () => {
       setRestartMessage(error instanceof Error ? error.message : 'Restart failed');
     } finally {
       setRestartRunning(false);
+    }
+  };
+
+  const handleSecurityModeSelect = async (nextMode: SecurityMode) => {
+    if (nextMode === securityModeChoice) return;
+    const option = SECURITY_MODE_OPTIONS.find((o) => o.id === nextMode);
+    if (option?.disabled) return;
+
+    setSecurityModeChoice(nextMode);
+    setSecurityModeError(undefined);
+    setSecurityRestartMessage(undefined);
+    setSecurityModeUpdating(true);
+    try {
+      const response = await fetch('http://localhost:4545/security-mode', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ securityMode: nextMode }),
+      });
+      const payload = await response.json();
+      if (!response.ok) {
+        throw new Error(payload.error || 'Unable to update security mode');
+      }
+      setSecurityMode(payload.securityMode);
+      setSecurityRestartRequired(Boolean(payload.restartRequired));
+    } catch (error) {
+      setSecurityModeError(error instanceof Error ? error.message : 'Security mode update failed');
+      setSecurityModeChoice(securityMode);
+    } finally {
+      setSecurityModeUpdating(false);
+    }
+  };
+
+  const handleSecurityRestart = async () => {
+    setSecurityRestartRunning(true);
+    setSecurityRestartMessage(undefined);
+    try {
+      const response = await fetch('http://localhost:4545/restart', { method: 'POST' });
+      if (!response.ok) {
+        throw new Error('Restart failed');
+      }
+      setSecurityRestartMessage('Restart requested. Allow a few moments for the runtime to spin up.');
+      setSecurityRestartRequired(false);
+    } catch (error) {
+      setSecurityRestartMessage(error instanceof Error ? error.message : 'Restart failed');
+    } finally {
+      setSecurityRestartRunning(false);
     }
   };
 
@@ -429,6 +522,198 @@ export const App = () => {
     </section>
   );
 
+  /**
+   * Security page renderer
+   * Styled with Clawdia theme tokens (see theme.css)
+   * Token source: /home/dp/Desktop/clawdia/src/renderer/styles.css
+   */
+  const renderSecurity = () => {
+    // Inline styles using CSS variables from theme.css
+    const pageStyle: React.CSSProperties = {
+      fontFamily: 'var(--font-sans)',
+      color: 'var(--text-primary)',
+      backgroundColor: 'var(--bg-primary)',
+      padding: '1.5rem',
+      minHeight: '100%',
+      borderRadius: 'var(--radius-lg)',
+    };
+
+    const headingStyle: React.CSSProperties = {
+      fontSize: '1.5rem',
+      fontWeight: 600,
+      marginBottom: '0.5rem',
+      color: 'var(--text-primary)',
+    };
+
+    const subheadingStyle: React.CSSProperties = {
+      fontSize: '0.875rem',
+      color: 'var(--text-secondary)',
+      marginBottom: '1.5rem',
+    };
+
+    const cardsContainerStyle: React.CSSProperties = {
+      display: 'flex',
+      flexDirection: 'column',
+      gap: '1rem',
+      maxWidth: '600px',
+    };
+
+    const getCardStyle = (isSelected: boolean, isDisabled: boolean): React.CSSProperties => ({
+      backgroundColor: isSelected ? 'var(--accent-subtle)' : 'var(--bg-secondary)',
+      border: `2px solid ${isSelected ? 'var(--accent)' : 'var(--border)'}`,
+      borderRadius: 'var(--radius-lg)',
+      padding: '1.25rem',
+      cursor: isDisabled ? 'not-allowed' : 'pointer',
+      opacity: isDisabled ? 0.5 : 1,
+      transition: 'var(--transition-fast)',
+      boxShadow: isSelected ? 'var(--shadow-md)' : 'var(--shadow-sm)',
+    });
+
+    const cardTitleStyle: React.CSSProperties = {
+      fontSize: '1.125rem',
+      fontWeight: 600,
+      color: 'var(--text-primary)',
+      marginBottom: '0.5rem',
+      display: 'flex',
+      alignItems: 'center',
+      gap: '0.5rem',
+    };
+
+    const cardDescStyle: React.CSSProperties = {
+      fontSize: '0.875rem',
+      color: 'var(--text-secondary)',
+      lineHeight: 1.5,
+    };
+
+    const warningBadgeStyle: React.CSSProperties = {
+      display: 'inline-block',
+      fontSize: '0.75rem',
+      fontWeight: 500,
+      color: 'var(--warning)',
+      backgroundColor: 'rgba(251, 191, 36, 0.15)',
+      padding: '0.125rem 0.5rem',
+      borderRadius: 'var(--radius-sm)',
+      marginTop: '0.5rem',
+    };
+
+    const disabledBadgeStyle: React.CSSProperties = {
+      display: 'inline-block',
+      fontSize: '0.75rem',
+      fontWeight: 500,
+      color: 'var(--text-tertiary)',
+      backgroundColor: 'var(--bg-tertiary)',
+      padding: '0.25rem 0.75rem',
+      borderRadius: 'var(--radius-sm)',
+      marginTop: '0.75rem',
+    };
+
+    const selectedIndicatorStyle: React.CSSProperties = {
+      width: '8px',
+      height: '8px',
+      borderRadius: '50%',
+      backgroundColor: 'var(--accent)',
+    };
+
+    const restartBannerStyle: React.CSSProperties = {
+      marginTop: '1.5rem',
+      padding: '1rem',
+      backgroundColor: 'rgba(251, 191, 36, 0.1)',
+      border: '1px solid var(--warning)',
+      borderRadius: 'var(--radius-md)',
+      maxWidth: '600px',
+    };
+
+    const restartBannerTextStyle: React.CSSProperties = {
+      color: 'var(--warning)',
+      fontSize: '0.875rem',
+      marginBottom: '0.75rem',
+    };
+
+    const buttonStyle: React.CSSProperties = {
+      backgroundColor: 'var(--accent)',
+      color: '#fff',
+      border: 'none',
+      borderRadius: 'var(--radius-md)',
+      padding: '0.5rem 1rem',
+      fontSize: '0.875rem',
+      fontWeight: 500,
+      cursor: 'pointer',
+      transition: 'var(--transition-fast)',
+    };
+
+    const errorStyle: React.CSSProperties = {
+      color: 'var(--error)',
+      fontSize: '0.875rem',
+      marginTop: '1rem',
+    };
+
+    return (
+      <section style={pageStyle}>
+        <h2 style={headingStyle}>Security Mode</h2>
+        <p style={subheadingStyle}>
+          Choose how OpenClaw handles file system and automation access.
+        </p>
+
+        <div style={cardsContainerStyle}>
+          {SECURITY_MODE_OPTIONS.map((option) => {
+            const isSelected = securityModeChoice === option.id;
+            const isDisabled = option.disabled ?? false;
+
+            return (
+              <div
+                key={option.id}
+                style={getCardStyle(isSelected, isDisabled)}
+                onClick={() => !isDisabled && handleSecurityModeSelect(option.id)}
+                onKeyDown={(e) => e.key === 'Enter' && !isDisabled && handleSecurityModeSelect(option.id)}
+                role="button"
+                tabIndex={isDisabled ? -1 : 0}
+                aria-pressed={isSelected}
+                aria-disabled={isDisabled}
+              >
+                <div style={cardTitleStyle}>
+                  {isSelected && <span style={selectedIndicatorStyle} />}
+                  {option.title}
+                </div>
+                <p style={cardDescStyle}>{option.description}</p>
+                {option.warning && !isDisabled && (
+                  <span style={warningBadgeStyle}>{option.warning}</span>
+                )}
+                {isDisabled && option.disabledReason && (
+                  <span style={disabledBadgeStyle}>{option.disabledReason}</span>
+                )}
+              </div>
+            );
+          })}
+        </div>
+
+        {securityModeUpdating && (
+          <p style={{ ...subheadingStyle, marginTop: '1rem' }}>Saving...</p>
+        )}
+
+        {securityModeError && <p style={errorStyle}>{securityModeError}</p>}
+
+        {securityRestartRequired && (
+          <div style={restartBannerStyle}>
+            <p style={restartBannerTextStyle}>
+              Restart required for the new security mode to take effect.
+            </p>
+            <button
+              type="button"
+              style={buttonStyle}
+              onClick={handleSecurityRestart}
+              disabled={securityRestartRunning}
+            >
+              {securityRestartRunning ? 'Restarting...' : 'Restart runtime'}
+            </button>
+            {securityRestartMessage && (
+              <p style={{ ...subheadingStyle, marginTop: '0.75rem' }}>{securityRestartMessage}</p>
+            )}
+          </div>
+        )}
+      </section>
+    );
+  };
+
   const navRoutes = developerMode ? routes : routes.filter((route) => route.id !== 'diagnostics');
   const banner = getModeBanner(mode);
 
@@ -488,6 +773,7 @@ export const App = () => {
           </section>
         )}
         {activeRoute === 'execution-mode' && renderExecutionMode()}
+        {activeRoute === 'security' && renderSecurity()}
         {activeRoute === 'activity' && renderActivity()}
         {activeRoute === 'logs' && (
           <section>
