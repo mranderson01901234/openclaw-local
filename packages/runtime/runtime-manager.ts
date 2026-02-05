@@ -1,6 +1,6 @@
 import fs from 'fs';
 import { EventEmitter } from 'events';
-import type { AgentConfig, ExecutionMode } from '../contracts/agent';
+import type { AgentConfig, ExecutionMode, SecurityMode } from '../contracts/agent';
 import { LLMProvider, MessagingChannel } from '../contracts/types';
 import { runDockerCommand, ensureDockerCli, ensureDockerDaemon, verifyWsl2Backend } from './docker';
 import { RuntimeError } from './errors';
@@ -23,6 +23,7 @@ export class RuntimeManager {
   private readonly emitter = new EventEmitter();
   private composePath?: string;
   private readonly runtimeMode: ExecutionMode;
+  private readonly securityMode: SecurityMode;
 
   constructor(
     private readonly config: AgentConfig,
@@ -30,6 +31,14 @@ export class RuntimeManager {
     private readonly channel: MessagingChannel,
   ) {
     this.runtimeMode = config.executionMode ?? 'raw';
+    this.securityMode = config.securityMode ?? 'RAW';
+    this.emitLifecycle('security-mode-acknowledged', {
+      output: `[security] mode acknowledged: ${this.securityMode}`,
+    });
+  }
+
+  getSecurityMode(): SecurityMode {
+    return this.securityMode;
   }
 
   install() {
@@ -132,6 +141,7 @@ export class RuntimeManager {
       ...providerEnv,
       ...channelEnv,
       OPENCLAW_EXECUTION_MODE: this.runtimeMode,
+      OPENCLAW_SECURITY_MODE: this.securityMode,
     };
   }
 

@@ -137,23 +137,85 @@ services:
 });
 
 // =============================================================================
-// quoteValue escaping tests
+// quoteValue escaping tests (PR-3: single-quote strategy)
 // =============================================================================
 
-describe('quoteValue - escapes backslashes', () => {
-  assertEqual(quoteValue('path\\to\\file'), '"path\\\\to\\\\file"', 'should escape backslashes');
+describe('quoteValue - uses single quotes', () => {
+  assertEqual(quoteValue('simple-value'), "'simple-value'", 'should wrap in single quotes');
 });
 
-describe('quoteValue - escapes double quotes', () => {
-  assertEqual(quoteValue('say "hello"'), '"say \\"hello\\""', 'should escape double quotes');
+describe('quoteValue - escapes single quotes by doubling', () => {
+  assertEqual(quoteValue("it's working"), "'it''s working'", 'should double single quotes');
+  assertEqual(quoteValue("say 'hello'"), "'say ''hello'''", 'should escape multiple single quotes');
 });
 
 describe('quoteValue - handles empty string', () => {
-  assertEqual(quoteValue(''), '""', 'should handle empty string');
+  assertEqual(quoteValue(''), "''", 'should handle empty string');
 });
 
-describe('quoteValue - handles normal string', () => {
-  assertEqual(quoteValue('simple-value'), '"simple-value"', 'should wrap normal string in quotes');
+describe('quoteValue - preserves backslashes (no escaping needed in single quotes)', () => {
+  assertEqual(quoteValue('path\\to\\file'), "'path\\to\\file'", 'backslashes preserved in single quotes');
+});
+
+describe('quoteValue - preserves double quotes (no escaping needed in single quotes)', () => {
+  assertEqual(quoteValue('say "hello"'), "'say \"hello\"'", 'double quotes preserved in single quotes');
+});
+
+// =============================================================================
+// PR-3: INJECTION PREVENTION TESTS
+// =============================================================================
+
+describe('quoteValue - prevents $VAR expansion', () => {
+  // In single quotes, $HOME should NOT be expanded
+  assertEqual(quoteValue('$HOME'), "'$HOME'", '$VAR should be literal in single quotes');
+  assertEqual(quoteValue('${HOME}'), "'${HOME}'", '${VAR} should be literal in single quotes');
+  assertEqual(quoteValue('prefix$HOME/suffix'), "'prefix$HOME/suffix'", 'embedded $VAR should be literal');
+});
+
+describe('quoteValue - prevents backtick command substitution', () => {
+  assertEqual(quoteValue('`whoami`'), "'`whoami`'", 'backticks should be literal');
+  assertEqual(quoteValue('value `cat /etc/passwd`'), "'value `cat /etc/passwd`'", 'backtick injection should be literal');
+});
+
+describe('quoteValue - prevents $() command substitution', () => {
+  assertEqual(quoteValue('$(whoami)'), "'$(whoami)'", '$(cmd) should be literal');
+  assertEqual(quoteValue('value $(cat /etc/passwd)'), "'value $(cat /etc/passwd)'", '$(cmd) injection should be literal');
+});
+
+describe('quoteValue - rejects multiline values', () => {
+  let threw = false;
+  try {
+    quoteValue('line1\nline2');
+  } catch (e) {
+    threw = true;
+    assert((e as Error).message.includes('Multiline'), 'error should mention multiline');
+  }
+  assert(threw, 'should throw on multiline values');
+});
+
+describe('quoteValue - rejects control characters', () => {
+  let threw = false;
+  try {
+    quoteValue('value\x00null');
+  } catch (e) {
+    threw = true;
+    assert((e as Error).message.includes('control character'), 'error should mention control character');
+  }
+  assert(threw, 'should throw on null character');
+});
+
+describe('quoteValue - handles normal API keys', () => {
+  // Typical API key patterns should work fine
+  assertEqual(
+    quoteValue('sk-proj-abc123XYZ789'),
+    "'sk-proj-abc123XYZ789'",
+    'standard API key format should work'
+  );
+  assertEqual(
+    quoteValue('xoxb-123456789-ABCDEFGHIJKLMNOP'),
+    "'xoxb-123456789-ABCDEFGHIJKLMNOP'",
+    'Slack token format should work'
+  );
 });
 
 // =============================================================================
@@ -169,20 +231,23 @@ describe('renderComposeYaml - environment variables are rendered', () => {
   const composeYaml = renderComposeYaml({ env });
 
   assert(composeYaml.includes('environment:'), 'should have environment section');
-  assert(composeYaml.includes('TEST_VAR: "test-value"'), 'should include TEST_VAR');
-  assert(composeYaml.includes('ANOTHER_VAR: "another-value"'), 'should include ANOTHER_VAR');
+  assert(composeYaml.includes("TEST_VAR: 'test-value'"), 'should include TEST_VAR with single quotes');
+  assert(composeYaml.includes("ANOTHER_VAR: 'another-value'"), 'should include ANOTHER_VAR with single quotes');
 });
 
-describe('renderComposeYaml - special characters in env values are escaped', () => {
+describe('renderComposeYaml - special characters in env values are safe', () => {
   const env = {
     KEY_WITH_QUOTES: 'value with "quotes"',
     KEY_WITH_BACKSLASH: 'path\\to\\thing',
+    KEY_WITH_DOLLAR: '$HOME/path',
   };
 
   const composeYaml = renderComposeYaml({ env });
 
-  assert(composeYaml.includes('KEY_WITH_QUOTES: "value with \\"quotes\\""'), 'should escape quotes in value');
-  assert(composeYaml.includes('KEY_WITH_BACKSLASH: "path\\\\to\\\\thing"'), 'should escape backslashes in value');
+  // Single quotes preserve these literally - no escaping needed for double quotes or backslashes
+  assert(composeYaml.includes("KEY_WITH_QUOTES: 'value with \"quotes\"'"), 'double quotes preserved in single quotes');
+  assert(composeYaml.includes("KEY_WITH_BACKSLASH: 'path\\to\\thing'"), 'backslashes preserved in single quotes');
+  assert(composeYaml.includes("KEY_WITH_DOLLAR: '$HOME/path'"), 'dollar signs preserved in single quotes');
 });
 
 // =============================================================================

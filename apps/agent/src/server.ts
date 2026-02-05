@@ -149,6 +149,16 @@ app.post('/security-mode', authRequired, (req, res) => {
     return;
   }
   const changed = securityMode !== nextMode;
+  if (changed && runtime) {
+    res.status(409).json({
+      error: 'security mode change requires restart',
+      code: 'RESTART_REQUIRED',
+      message: 'Cannot change security mode while runtime is running. Stop the runtime first, then change the mode.',
+      currentMode: securityMode,
+      requestedMode: nextMode,
+    });
+    return;
+  }
   if (changed) {
     securityMode = nextMode;
     persistSecurityMode(nextMode);
@@ -156,7 +166,7 @@ app.post('/security-mode', authRequired, (req, res) => {
   res.json({
     success: true,
     securityMode: securityMode,
-    restartRequired: changed,
+    changed: changed,
   });
 });
 
@@ -230,6 +240,7 @@ app.post('/config', authRequired, (req, res) => {
   currentConfig = {
     ...configPayload,
     executionMode,
+    securityMode,
   };
   res.json({ success: true });
 });

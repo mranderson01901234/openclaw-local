@@ -1,33 +1,159 @@
-# OpenClaw Desktop Control Plane
+# openclaw-local
 
-Foundation scaffolding for a Windows-first desktop control plane that orchestrates OpenClaw locally via Docker Desktop + WSL2.
+**openclaw-local** is a local desktop control plane that installs and runs **OpenClaw** on your own machine with real filesystem access, real shells, and explicit security boundaries.
 
-Key points:
+This is **not** a hosted agent and **not** a sandbox.
+Everything runs locally. Risks are visible. Controls are explicit.
 
-- Execution modes (`raw`, `guided`, `guarded`) are explicit and gate guardrails via interceptors.
-- Providers (Claude Opus 4.5, GPT-5.2, Gemini 3 Flash) and channels (Telegram, Discord, WhatsApp) are pluggable adapters.
-- Runtime manager generates docker-compose at runtime, injects env vars, and exposes lifecycle events.
-- Agent API exposes `/status`, `/install`, `/start`, `/stop`, `/restart`, `/logs`, `/config`, `/execution-mode`.
-- Desktop Electron shell renders routes for status, OpenClaw webview, provider/channel selection, execution mode, activity, logs, updates, settings.
+---
 
-See `/docs/architecture.md` for more detail.
+## What This Is
 
-## Linux sandbox note
+openclaw-local is a **local-first wrapper and runtime manager** for OpenClaw.
 
-- Linux/Electron requires the `chrome-sandbox` helper to be root-owned with mode 4755. If you see `setuid_sandbox_host.cc...` errors, either fix the binary via `sudo chown root:root node_modules/.pnpm/electron*/node_modules/electron/dist/chrome-sandbox && sudo chmod 4755 ...`, or continue running the dev build with the no-sandbox flag which is already baked into `start:electron` (`ELECTRON_ENABLE_SANDBOX=0 electron --no-sandbox .`). The preflight bypasses the crash by checking for `electron/dist` first; runtime behavior remains unchanged once the desktop launches.
+It exists to solve three core problems with hosted or opaque agent tools:
 
-## Fixing Electron install failures (Ubuntu)
+1. **Setup friction**
+   No Docker gymnastics, no hidden ports, no fragile configs.
 
-- If `pnpm dev:desktop` exits with `Electron failed to install correctly`, a preflight check now stops before launching and prints exact remediation commands:
-  ```
-  pnpm config set ignore-scripts false
-  rm -rf node_modules pnpm-lock.yaml
-  pnpm store prune
-  pnpm install
-  pnpm --filter openclaw-desktop rebuild electron
-  ```
-  You can also opt to pull from a mirror without automatically exporting it:
-  ```
-  export ELECTRON_MIRROR="https://npmmirror.com/mirrors/electron/"
-  ```
-- Run `pnpm run repair:electron -- --yes` to execute a guided cleanup that removes `node_modules`, prunes the store, reinstalls, and rebuilds Electron. The `preflight` step ensures every `pnpm` desktop run checks for the `electron/dist` assets before starting the runtime.
+2. **Lack of real security controls**
+   Not "trust us" guardrails—actual enforcement at the filesystem and runtime level.
+
+3. **Lack of trust transparency**
+   No silent restrictions. No undisclosed limits. What's allowed is explicit and inspectable.
+
+---
+
+## What This Is Not
+
+- Not a hosted service
+- Not a cloud agent
+- Not a sandboxed demo environment
+- Not "safe by default" without tradeoffs
+
+If you want a locked-down assistant that never touches your system, this is not it.
+
+---
+
+## Core Principles
+
+- **Local execution only**
+  OpenClaw runs on *your* machine.
+
+- **Explicit security modes**
+  No hidden guardrails. No silent behavior changes.
+
+- **Deterministic behavior**
+  The same config always produces the same runtime state.
+
+- **Parity with upstream OpenClaw**
+  openclaw-local does not modify OpenClaw's core logic.
+
+---
+
+## Security Modes
+
+openclaw-local supports explicit, inspectable security modes.
+
+### RAW
+- No host filesystem mounts
+- No restrictions
+- Full parity with upstream OpenClaw
+- Highest power, highest risk
+
+### RAW_RESTRICTED
+- Only allow-listed host folders are mounted
+- Read/write access limited to those folders
+- No other host access
+
+### RESTRICT_ME *(planned)*
+- Read-only mounts by default
+- Session-based write access with TTL
+- Explicit user acknowledgement required
+
+> Security modes are **enforced at runtime**, not in the UI.
+
+---
+
+## Architecture Overview
+
+- **Desktop App**: Electron + React (control plane UI)
+- **Agent API**: Node.js (local runtime orchestration)
+- **Runtime Manager**: Deterministic Docker Compose generator
+- **Execution**: Docker (local only)
+- **Auth**: Local-only token, IPC-scoped (no HTTP token exposure)
+
+Upstream OpenClaw code is **not modified**.
+
+---
+
+## Current Status
+
+- RAW parity locked with automated tests
+- Local-only authenticated agent API
+- securityMode threaded into runtime
+- Injection-safe compose generation
+- RAW_RESTRICTED filesystem enforcement (in progress)
+- RESTRICT_ME write gating (planned)
+- Installer + signing (planned)
+
+This project is under **active development**.
+
+---
+
+## Installation (Developer Preview)
+
+> **Unsigned builds** are expected during early development.
+
+1. Clone the repository
+2. Install dependencies
+3. Start the desktop app and agent locally
+
+Detailed setup instructions will be added once installer builds are ready.
+
+---
+
+## Trust & Transparency
+
+- No telemetry
+- No background network activity beyond configured providers
+- No silent behavior changes
+- All security-relevant behavior is visible in code and runtime state
+
+If something is restricted, it is **explicit**.
+If something is allowed, it is **intentional**.
+
+---
+
+## Roadmap (High-Level)
+
+- RAW_RESTRICTED enforcement
+- RESTRICT_ME session-based write gating
+- Security status UI
+- Installer builds (Windows first, macOS later)
+- Signed distributions after traction validation
+
+---
+
+## Who This Is For
+
+- Developers
+- Power users
+- Security-conscious builders
+- Anyone who wants **real local control**, not a hosted abstraction
+
+---
+
+## License
+
+Open core.
+Details forthcoming.
+
+---
+
+## Disclaimer
+
+Running agents with filesystem and shell access is inherently risky.
+openclaw-local makes those risks **visible and controllable**, not invisible.
+
+You are responsible for how you run it.

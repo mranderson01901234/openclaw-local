@@ -12,6 +12,7 @@ export interface AgentConfig {
   channelId: string;
   channelConfig: Record<string, unknown>;
   executionMode: ExecutionMode;
+  securityMode: SecurityMode;
 }
 
 export interface AgentLogsFilter {
