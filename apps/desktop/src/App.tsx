@@ -69,39 +69,71 @@ const initialChecklist = [
 
 const API_BASE = 'http://localhost:4545';
 
+// Type declaration for the preload-exposed API
+declare global {
+  interface Window {
+    openclaw?: {
+      getAgentToken(): Promise<string>;
+    };
+  }
+}
+
 // Cached auth token for mutating requests
 let cachedToken: string | null = null;
 
 /**
- * Fetch the auth token from the agent API.
- * The token is cached to avoid repeated requests.
+ * Get the auth token via Electron IPC (secure) or throw if unavailable.
+ * The token is cached to avoid repeated IPC calls.
+ * On 401 responses, the cache should be cleared and token re-fetched.
  */
 const getAuthToken = async (): Promise<string> => {
   if (cachedToken) {
     return cachedToken;
   }
-  const res = await fetch(`${API_BASE}/auth/token`);
-  if (!res.ok) {
-    throw new Error('Failed to fetch auth token');
+
+  // Use Electron IPC to get token from main process (reads from disk)
+  if (!window.openclaw?.getAgentToken) {
+    throw new Error('Token retrieval unavailable. Ensure the app is running in Electron.');
   }
-  const data = await res.json();
-  cachedToken = data.token;
+
+  cachedToken = await window.openclaw.getAgentToken();
   return cachedToken;
 };
 
 /**
+ * Clear the cached token. Called on 401 responses to force re-fetch.
+ */
+const clearTokenCache = (): void => {
+  cachedToken = null;
+};
+
+/**
  * Make an authenticated POST request to the agent API.
+ * On 401 response, clears cache, re-fetches token, and retries once.
  */
 const authenticatedPost = async (path: string, body?: unknown): Promise<Response> => {
+  const makeRequest = async (token: string): Promise<Response> => {
+    return fetch(`${API_BASE}${path}`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${token}`,
+      },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+  };
+
   const token = await getAuthToken();
-  return fetch(`${API_BASE}${path}`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'X-OpenClaw-Token': token,
-    },
-    body: body ? JSON.stringify(body) : undefined,
-  });
+  const response = await makeRequest(token);
+
+  // On 401, clear cache and retry once with fresh token
+  if (response.status === 401) {
+    clearTokenCache();
+    const freshToken = await getAuthToken();
+    return makeRequest(freshToken);
+  }
+
+  return response;
 };
 
 const fetchStatus = async () => {

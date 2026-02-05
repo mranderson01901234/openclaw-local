@@ -204,7 +204,7 @@ app.post('/stop', authRequired, (req, res) => {
   res.json({ success: true });
 });
 
-app.post('/restart', (req, res) => {
+app.post('/restart', authRequired, (req, res) => {
   // Run gateway config preflight before restarting runtime
   const preflightResult = runGatewayPreflight();
   if (!preflightResult.ok) {
@@ -225,7 +225,7 @@ app.get('/logs', (req, res) => {
   res.json({ logs: [] });
 });
 
-app.post('/config', (req, res) => {
+app.post('/config', authRequired, (req, res) => {
   const configPayload = req.body as AgentConfig;
   currentConfig = {
     ...configPayload,
@@ -300,4 +300,6 @@ app.get('/diagnostics/parity-report', async (req, res) => {
   }
 });
 
+// Export for testing
+export { agentToken };
 export default app;
