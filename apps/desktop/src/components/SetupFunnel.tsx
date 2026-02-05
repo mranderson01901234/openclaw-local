@@ -5,6 +5,7 @@ import { providers } from '../../../../packages/providers';
 import { channels } from '../../../../packages/channels';
 import { ProviderSetup } from './ProviderSetup';
 import { getProviderById } from '../../../../packages/contracts/provider-metadata';
+import { API_BASE } from '../api';
 
 const STORAGE_KEY = 'openclaw-runtime-config-draft';
 
@@ -158,7 +159,7 @@ export const SetupFunnel = ({
         // Check if the current provider has a key configured
         if (providerId) {
           const response = await fetch(
-            `http://localhost:3847/provider/status?providerId=${encodeURIComponent(providerId)}`
+            `${API_BASE}/provider/status?providerId=${encodeURIComponent(providerId)}`
           );
           if (response.ok) {
             const data = await response.json();
