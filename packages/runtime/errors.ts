@@ -4,7 +4,10 @@ export type RuntimeErrorCode =
   | 'WSL2_NOT_ENABLED'
   | 'COMPOSE_FAILED'
   | 'PORT_UNREACHABLE'
-  | 'PREFLIGHT_FAILED';
+  | 'PREFLIGHT_FAILED'
+  | 'NO_ALLOWED_PATHS'
+  | 'INVALID_ALLOWED_PATH'
+  | 'FORBIDDEN_ALLOWED_PATH';
 
 export class RuntimeError extends Error {
   constructor(
