@@ -13,6 +13,7 @@ export interface AgentConfig {
   channelConfig: Record<string, unknown>;
   executionMode: ExecutionMode;
   securityMode: SecurityMode;
+  allowedPaths?: string[];
 }
 
 export interface AgentLogsFilter {
