@@ -93,6 +93,100 @@ It only enforces filesystem boundaries at the OS level.
 
 ---
 
+## Why the Free Version Exists (And Why It's a No-Brainer)
+
+Let's be honest.
+
+Installing OpenClaw today is powerful — but not friendly.
+
+If you're not already comfortable with:
+- Node versions
+- package managers
+- daemons / services
+- ports and configs
+- CLI wizards and retries
+
+…you're going to spend time fighting setup instead of using the agent.
+
+None of this is wrong — it's the cost of flexibility —
+but it *is* friction.
+
+### The Reality for Non-Technical (and Busy) Users
+
+A typical first-time OpenClaw install often involves:
+- installing Node (and the right version)
+- picking npm vs pnpm vs bun
+- running onboarding wizards
+- troubleshooting daemon startup
+- figuring out where configs live
+- restarting things when something silently fails
+
+For power users, this is fine.
+For everyone else, it's a speed bump — or a dealbreaker.
+
+### What openclaw-local Fixes (For Free)
+
+The free tier of openclaw-local exists purely to remove friction.
+
+It gives you:
+- a guided, repeatable local install
+- sane defaults
+- a visible runtime
+- start / stop / status controls
+- fewer "why isn't this running?" moments
+
+And that's it.
+
+No security features.
+No restrictions.
+No behavior changes.
+
+**Just OpenClaw — up and running faster.**
+
+### Think of It Like This
+
+- **OpenClaw** = raw engine
+- **openclaw-local (free)** = starter motor + dashboard
+
+Same engine.
+Same horsepower.
+Much less fiddling.
+
+### Why This Is Actually Valuable (Even for Power Users)
+
+Even if you *can* install OpenClaw by hand:
+- you'll redo it on another machine
+- you'll help a friend install it
+- you'll want a cleaner dev box
+- you'll appreciate faster resets
+
+The free tier saves time every single install.
+
+That alone makes it worth using.
+
+### When You Should Upgrade (And When You Shouldn't)
+
+**Stay on free if:**
+- you're comfortable with risk
+- you want maximum freedom
+- you trust the agent fully
+
+**Upgrade only if:**
+- you want enforcement, not warnings
+- you care about credential blast radius
+- you run unattended / overnight workflows
+- you've been burned by "oops, it wrote that somewhere dumb"
+
+No pressure. No lock-in.
+
+### Blunt Summary
+
+- If you want OpenClaw running **faster**: use openclaw-local (free).
+- If you want OpenClaw running **safer**: pay for enforcement.
+- If you want both: you're in the right place.
+
+---
+
 ## Modes & Monetization (Clear and Explicit)
 
 ### FREE — RAW (Unrestricted)
