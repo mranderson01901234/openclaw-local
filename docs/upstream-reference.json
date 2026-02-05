@@ -1,0 +1,19 @@
+{
+  "running": true,
+  "image": {
+    "tag": "openclaw/openclaw:1.0.0",
+    "digest": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "ports": [
+    {
+      "hostIp": "127.0.0.1",
+      "hostPort": "8080",
+      "containerPort": "8080",
+      "protocol": "tcp"
+    }
+  ],
+  "env": {
+    "OPENCLAW_EXECUTION_MODE": "raw"
+  },
+  "mounts": []
+}

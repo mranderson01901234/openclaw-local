@@ -1,0 +1,216 @@
+import express from 'express';
+import fs from 'fs';
+import path from 'path';
+import { RuntimeManager } from '../../../packages/runtime/runtime-manager';
+import { providerRegistry } from '../../../packages/providers';
+import { channelRegistry } from '../../../packages/channels';
+import { ensureDockerCli, ensureDockerDaemon, verifyWsl2Backend } from '../../../packages/runtime/docker';
+import { captureContainerSnapshot } from '../../../packages/runtime/parity/inspect';
+import { runParityCheck } from '../../../packages/runtime/parity/parity-check';
+import { RuntimeError } from '../../../packages/runtime/errors';
+import { RUNTIME_DIR } from '../../../packages/runtime/constants';
+import type { AgentConfig, ExecutionMode } from '../../../packages/contracts/agent';
+import type { LLMProvider, MessagingChannel } from '../../../packages/contracts/types';
+import type { RuntimeWarning } from './guided/types';
+
+const app = express();
+app.use(express.json());
+
+const AGENT_CONFIG_PATH = path.join(RUNTIME_DIR, 'agent-config.json');
+const VALID_EXECUTION_MODES: ExecutionMode[] = ['raw', 'guided', 'guarded'];
+
+const ensureRuntimeDirExists = () => {
+  fs.mkdirSync(RUNTIME_DIR, { recursive: true });
+};
+
+const persistExecutionMode = (mode: ExecutionMode) => {
+  ensureRuntimeDirExists();
+  fs.writeFileSync(AGENT_CONFIG_PATH, JSON.stringify({ executionMode: mode }, null, 2), 'utf-8');
+};
+
+const loadExecutionMode = (): ExecutionMode => {
+  try {
+    const raw = fs.readFileSync(AGENT_CONFIG_PATH, 'utf-8');
+    const parsed = JSON.parse(raw);
+    if (parsed?.executionMode && VALID_EXECUTION_MODES.includes(parsed.executionMode)) {
+      return parsed.executionMode;
+    }
+  } catch {
+    // ignore; we will reset to default below
+  }
+  const fallback: ExecutionMode = 'raw';
+  persistExecutionMode(fallback);
+  return fallback;
+};
+
+let executionMode: ExecutionMode = loadExecutionMode();
+let currentConfig: AgentConfig | null = null;
+let runtime: RuntimeManager | null = null;
+
+const warnings: RuntimeWarning[] = [];
+const addWarning = (warning: RuntimeWarning) => {
+  warnings.unshift(warning);
+  if (warnings.length > 50) {
+    warnings.pop();
+  }
+};
+
+const attachGuidedModeIfNeeded = async (targetRuntime: RuntimeManager) => {
+  if (executionMode !== 'guided') {
+    return;
+  }
+  try {
+    const { attachGuidedRuntimeWarnings } = await import('./guided/guided-mode');
+    attachGuidedRuntimeWarnings(targetRuntime, addWarning);
+  } catch (error) {
+    console.error('Failed to load guided interceptors:', error);
+  }
+};
+
+const resolveProvider = (id: string): LLMProvider | undefined => providerRegistry.get(id);
+const resolveChannel = (id: string): MessagingChannel | undefined => channelRegistry.get(id);
+
+app.get('/status', (req, res) => {
+  res.json({
+    running: Boolean(runtime),
+    mode: executionMode,
+  });
+});
+
+app.get('/execution-mode', (req, res) => {
+  res.json({ mode: executionMode });
+});
+
+app.post('/execution-mode', (req, res) => {
+  const nextMode = req.body.mode as ExecutionMode;
+  if (!VALID_EXECUTION_MODES.includes(nextMode)) {
+    res.status(400).json({ error: 'invalid mode' });
+    return;
+  }
+  if (executionMode !== nextMode) {
+    executionMode = nextMode;
+    persistExecutionMode(nextMode);
+  }
+  res.json({
+    success: true,
+    mode: executionMode,
+    restartRequired: true,
+  });
+});
+
+app.get('/warnings', (req, res) => {
+  res.json({ warnings });
+});
+
+app.post('/install', (req, res) => {
+  res.json({ success: true });
+});
+
+app.post('/start', async (req, res) => {
+  if (!currentConfig) {
+    res.status(400).json({ error: 'config required' });
+    return;
+  }
+  const provider = resolveProvider(currentConfig.providerId);
+  const channel = resolveChannel(currentConfig.channelId);
+  if (!provider || !channel) {
+    res.status(400).json({ error: 'provider/channel not found' });
+    return;
+  }
+  runtime = new RuntimeManager(currentConfig, provider, channel);
+  await attachGuidedModeIfNeeded(runtime);
+  runtime.start();
+  res.json({ success: true });
+});
+
+app.post('/stop', (req, res) => {
+  runtime?.stop();
+  runtime = null;
+  res.json({ success: true });
+});
+
+app.post('/restart', (req, res) => {
+  runtime?.restart();
+  res.json({ success: true });
+});
+
+app.get('/logs', (req, res) => {
+  res.json({ logs: [] });
+});
+
+app.post('/config', (req, res) => {
+  const configPayload = req.body as AgentConfig;
+  currentConfig = {
+    ...configPayload,
+    executionMode,
+  };
+  res.json({ success: true });
+});
+
+app.get('/diagnostics/docker-info', (req, res) => {
+  let dockerDetected = true;
+  let dockerRunning = false;
+  let wsl2Backend = false;
+  try {
+    ensureDockerCli();
+  } catch {
+    dockerDetected = false;
+  }
+  if (dockerDetected) {
+    try {
+      const info = ensureDockerDaemon();
+      dockerRunning = true;
+      try {
+        verifyWsl2Backend(info.info);
+        wsl2Backend = true;
+      } catch {
+        wsl2Backend = false;
+      }
+    } catch {
+      dockerRunning = false;
+    }
+  }
+  let containerRunning = false;
+  try {
+    const snapshot = captureContainerSnapshot();
+    containerRunning = Boolean(snapshot?.running);
+  } catch {
+    containerRunning = false;
+  }
+  res.json({
+    dockerDetected,
+    dockerRunning,
+    wsl2Backend,
+    containerRunning,
+  });
+});
+
+app.get('/diagnostics/runtime-snapshot', (req, res) => {
+  try {
+    const snapshot = captureContainerSnapshot();
+    res.json({ snapshot });
+  } catch (error) {
+    const runtimeError = error as RuntimeError;
+    res.status(500).json({
+      error: runtimeError.message,
+      code: runtimeError.code,
+      output: runtimeError.output,
+    });
+  }
+});
+
+app.get('/diagnostics/parity-report', async (req, res) => {
+  try {
+    const report = await runParityCheck();
+    res.json(report);
+  } catch (error) {
+    const runtimeError = error as RuntimeError;
+    res.status(500).json({
+      error: runtimeError.message,
+      code: runtimeError.code,
+      output: runtimeError.output,
+    });
+  }
+});
+
+export default app;

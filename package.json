@@ -1,0 +1,22 @@
+{
+  "name": "openclaw-desktop-control-plane",
+  "private": true,
+  "version": "0.0.1",
+  "workspaces": [
+    "apps/*"
+  ],
+  "scripts": {
+    "dev:agent": "pnpm --filter openclaw-agent dev",
+    "dev:desktop": "pnpm --filter openclaw-desktop dev",
+    "dev": "concurrently \"pnpm dev:agent\" \"pnpm dev:desktop\"",
+    "parity:inspect": "pnpm exec ts-node packages/runtime/parity/cli.ts inspect",
+    "parity:compare": "pnpm exec ts-node packages/runtime/parity/cli.ts compare",
+    "parity:report": "pnpm exec ts-node packages/runtime/parity/cli.ts report",
+    "check:raw-boundary": "node scripts/check-raw-boundary.js"
+  },
+  "devDependencies": {
+    "concurrently": "^8.0.0",
+    "ts-node": "^10.9.1",
+    "typescript": "^5.3.3"
+  }
+}

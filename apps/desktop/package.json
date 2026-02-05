@@ -1,0 +1,28 @@
+{
+  "name": "openclaw-desktop",
+  "private": true,
+  "version": "0.0.1",
+  "main": "dist/main.js",
+  "scripts": {
+    "build:renderer": "esbuild src/renderer.tsx --bundle --outfile=dist/renderer.js --loader:.tsx=tsx --target=es2020 --define:process.env.NODE_ENV='\"development\"'",
+    "build:main": "esbuild src/main.ts --bundle --outfile=dist/main.js --platform=node --target=node18 --external:electron",
+    "build:preload": "esbuild src/preload.ts --bundle --outfile=dist/preload.js --platform=node --target=node18 --external:electron",
+    "watch:renderer": "esbuild src/renderer.tsx --bundle --outfile=dist/renderer.js --loader:.tsx=tsx --target=es2020 --define:process.env.NODE_ENV='\"development\"' --watch",
+    "watch:main": "esbuild src/main.ts --bundle --outfile=dist/main.js --platform=node --target=node18 --external:electron --watch",
+    "watch:preload": "esbuild src/preload.ts --bundle --outfile=dist/preload.js --platform=node --target=node18 --external:electron --watch",
+    "preflight": "node scripts/preflight-desktop.js",
+    "repair:electron": "node scripts/repair-electron.js",
+    "start:electron": "pnpm run preflight && ELECTRON_ENABLE_SANDBOX=0 electron --no-sandbox .",
+    "dev": "concurrently \"pnpm run watch:renderer\" \"pnpm run watch:main\" \"pnpm run watch:preload\" \"pnpm run start:electron\""
+  },
+  "dependencies": {
+    "electron": "^25.9.8",
+    "react": "^18.3.0",
+    "react-dom": "^18.3.0"
+  },
+  "devDependencies": {
+    "concurrently": "^8.0.0",
+    "esbuild": "^0.18.10",
+    "typescript": "^5.3.3"
+  }
+}
