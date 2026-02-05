@@ -10,9 +10,14 @@ import { runParityCheck } from '../../../packages/runtime/parity/parity-check';
 import { RuntimeError } from '../../../packages/runtime/errors';
 import { RUNTIME_DIR } from '../../../packages/runtime/constants';
 import { runGatewayPreflight } from '../../../packages/runtime/preflight';
+import { loadOrCreateToken, createAuthMiddleware } from './auth';
 import type { AgentConfig, ExecutionMode, SecurityMode } from '../../../packages/contracts/agent';
 import type { LLMProvider, MessagingChannel } from '../../../packages/contracts/types';
 import type { RuntimeWarning } from './guided/types';
+
+// Load or create the authentication token at startup
+const agentToken = loadOrCreateToken();
+const authRequired = createAuthMiddleware(agentToken);
 
 const app = express();
 app.use(express.json());
@@ -116,7 +121,7 @@ app.get('/execution-mode', (req, res) => {
   res.json({ mode: executionMode });
 });
 
-app.post('/execution-mode', (req, res) => {
+app.post('/execution-mode', authRequired, (req, res) => {
   const nextMode = req.body.mode as ExecutionMode;
   if (!VALID_EXECUTION_MODES.includes(nextMode)) {
     res.status(400).json({ error: 'invalid mode' });
@@ -137,7 +142,7 @@ app.get('/security-mode', (req, res) => {
   res.json({ securityMode: securityMode });
 });
 
-app.post('/security-mode', (req, res) => {
+app.post('/security-mode', authRequired, (req, res) => {
   const nextMode = req.body.securityMode as SecurityMode;
   if (!VALID_SECURITY_MODES.includes(nextMode)) {
     res.status(400).json({ error: 'invalid security mode' });
@@ -159,11 +164,11 @@ app.get('/warnings', (req, res) => {
   res.json({ warnings });
 });
 
-app.post('/install', (req, res) => {
+app.post('/install', authRequired, (req, res) => {
   res.json({ success: true });
 });
 
-app.post('/start', async (req, res) => {
+app.post('/start', authRequired, async (req, res) => {
   if (!currentConfig) {
     res.status(400).json({ error: 'config required' });
     return;
@@ -193,7 +198,7 @@ app.post('/start', async (req, res) => {
   res.json({ success: true, preflight: preflightResult });
 });
 
-app.post('/stop', (req, res) => {
+app.post('/stop', authRequired, (req, res) => {
   runtime?.stop();
   runtime = null;
   res.json({ success: true });

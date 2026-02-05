@@ -162,13 +162,15 @@ export const App = () => {
   // Layout styles for sidebar navigation
   const appLayoutStyle: React.CSSProperties = {
     display: 'flex',
-    minHeight: '100vh',
+    height: '100vh',
+    overflow: 'hidden',
     backgroundColor: 'var(--bg-primary)',
     fontFamily: 'var(--font-sans)',
   };
 
   const sidebarStyle: React.CSSProperties = {
     width: '200px',
+    flexShrink: 0,
     backgroundColor: 'var(--bg-secondary)',
     borderRight: '1px solid var(--border)',
     display: 'flex',
@@ -188,11 +190,14 @@ export const App = () => {
 
   const mainContentStyle: React.CSSProperties = {
     flex: 1,
-    overflowY: 'auto',
+    display: 'flex',
+    flexDirection: 'column',
+    overflow: 'hidden',
   };
 
   const headerBannerStyle: React.CSSProperties = {
     padding: '0.75rem 1.5rem',
+    flexShrink: 0,
     backgroundColor: mode === 'raw' ? 'rgba(248, 113, 113, 0.1)' : 'rgba(14, 116, 144, 0.1)',
     borderBottom: `1px solid ${mode === 'raw' ? 'var(--error)' : 'var(--accent)'}`,
   };
@@ -770,7 +775,9 @@ export const App = () => {
             {banner.description}
           </p>
         </header>
-        <main>{renderMainContent()}</main>
+        <main style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+          {renderMainContent()}
+        </main>
       </div>
     </div>
   );

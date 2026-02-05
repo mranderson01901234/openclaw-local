@@ -321,9 +321,11 @@ export function getNavItemStyle(options: NavItemStyleOptions): CSSProperties {
 // =============================================================================
 
 export const pageContainerStyle: CSSProperties = {
-  padding: '2rem',
-  maxWidth: '800px',
-  margin: '0 auto',
+  flex: 1,
+  padding: '1.5rem',
+  overflow: 'hidden',
+  display: 'flex',
+  flexDirection: 'column',
 };
 
 export const flexColumnStyle: CSSProperties = {

@@ -8,15 +8,10 @@ import {
   COMPOSE_FILE_PATH,
   OPENCLAW_IMAGE,
   OPENCLAW_PORT,
-  OPENCLAW_SERVICE_NAME,
   RUNTIME_DIR,
 } from './constants';
 import { isPortReachable } from './network';
-
-type ComposeFile = {
-  version: string;
-  services: Record<string, unknown>;
-};
+import { renderComposeYaml } from './compose';
 
 type LifecyclePayload = {
   command?: string;
@@ -115,7 +110,7 @@ export class RuntimeManager {
 
   private generateComposeFile(): string {
     const env = this.buildEnv();
-    const compose = this.renderCompose(env);
+    const compose = renderComposeYaml({ env });
     this.ensureRuntimeDirectory();
     const composeFile = COMPOSE_FILE_PATH;
     fs.writeFileSync(composeFile, compose, 'utf-8');
@@ -146,30 +141,6 @@ export class RuntimeManager {
       result[key] = String(value);
     });
     return result;
-  }
-
-  private renderCompose(env: Record<string, string>): string {
-    const environmentLines = Object.entries(env).map(
-      ([key, value]) => `      ${key}: ${this.quoteValue(value)}`,
-    );
-    const composeLines = [
-      'version: "3.9"',
-      'services:',
-      `  ${OPENCLAW_SERVICE_NAME}:`,
-      `    image: ${OPENCLAW_IMAGE}`,
-      '    restart: unless-stopped',
-      '    ports:',
-      `      - "127.0.0.1:${OPENCLAW_PORT}:${OPENCLAW_PORT}"`,
-      environmentLines.length ? '    environment:' : '',
-      ...environmentLines,
-      '',
-    ];
-    return composeLines.filter(Boolean).join('\n');
-  }
-
-  private quoteValue(raw: string): string {
-    const escaped = raw.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
-    return `"${escaped}"`;
   }
 
   private ensureRuntimeDirectory() {

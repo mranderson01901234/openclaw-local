@@ -13,7 +13,10 @@
     "parity:compare": "pnpm exec ts-node packages/runtime/parity/cli.ts compare",
     "parity:report": "pnpm exec ts-node packages/runtime/parity/cli.ts report",
     "check:raw-boundary": "node scripts/check-raw-boundary.js",
-    "test:preflight": "pnpm exec ts-node --project tsconfig.base.json packages/runtime/preflight/gateway-config.test.ts"
+    "test:preflight": "pnpm exec ts-node --project tsconfig.base.json packages/runtime/preflight/gateway-config.test.ts",
+    "test:compose": "pnpm exec ts-node --project tsconfig.base.json packages/runtime/compose.test.ts",
+    "test:auth": "pnpm exec ts-node --project tsconfig.base.json apps/agent/src/auth.test.ts",
+    "test": "pnpm test:preflight && pnpm test:compose && pnpm test:auth"
   },
   "devDependencies": {
     "@types/node": "^25.2.0",
