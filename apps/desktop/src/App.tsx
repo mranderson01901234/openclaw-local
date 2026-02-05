@@ -67,8 +67,45 @@ const initialChecklist = [
   { id: 'network', label: 'Verified no unexpected LAN exposure', checked: false },
 ];
 
+const API_BASE = 'http://localhost:4545';
+
+// Cached auth token for mutating requests
+let cachedToken: string | null = null;
+
+/**
+ * Fetch the auth token from the agent API.
+ * The token is cached to avoid repeated requests.
+ */
+const getAuthToken = async (): Promise<string> => {
+  if (cachedToken) {
+    return cachedToken;
+  }
+  const res = await fetch(`${API_BASE}/auth/token`);
+  if (!res.ok) {
+    throw new Error('Failed to fetch auth token');
+  }
+  const data = await res.json();
+  cachedToken = data.token;
+  return cachedToken;
+};
+
+/**
+ * Make an authenticated POST request to the agent API.
+ */
+const authenticatedPost = async (path: string, body?: unknown): Promise<Response> => {
+  const token = await getAuthToken();
+  return fetch(`${API_BASE}${path}`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-OpenClaw-Token': token,
+    },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+};
+
 const fetchStatus = async () => {
-  const res = await fetch('http://localhost:4545/status');
+  const res = await fetch(`${API_BASE}/status`);
   return res.json();
 };
 
@@ -221,9 +258,9 @@ export const App = () => {
       setDiagnostics((prev) => ({ ...prev, loading: true, error: undefined }));
       try {
         const [dockerInfoRes, snapshotRes, parityRes] = await Promise.all([
-          fetch('http://localhost:4545/diagnostics/docker-info').then((res) => res.json()),
-          fetch('http://localhost:4545/diagnostics/runtime-snapshot').then((res) => res.json()),
-          fetch('http://localhost:4545/diagnostics/parity-report').then((res) => res.json()),
+          fetch(`${API_BASE}/diagnostics/docker-info`).then((res) => res.json()),
+          fetch(`${API_BASE}/diagnostics/runtime-snapshot`).then((res) => res.json()),
+          fetch(`${API_BASE}/diagnostics/parity-report`).then((res) => res.json()),
         ]);
         setDiagnostics({
           loading: false,
@@ -247,7 +284,7 @@ export const App = () => {
       setWarningsLoading(true);
       setWarningsError(undefined);
       try {
-        const response = await fetch('http://localhost:4545/warnings');
+        const response = await fetch(`${API_BASE}/warnings`);
         if (!response.ok) {
           throw new Error('Unable to load warnings');
         }
@@ -303,11 +340,7 @@ export const App = () => {
     setRestartMessage(undefined);
     setModeUpdating(true);
     try {
-      const response = await fetch('http://localhost:4545/execution-mode', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ mode: nextMode }),
-      });
+      const response = await authenticatedPost('/execution-mode', { mode: nextMode });
       const payload = await response.json();
       if (!response.ok) {
         throw new Error(payload.error || 'Unable to update execution mode');
@@ -326,7 +359,7 @@ export const App = () => {
     setRestartRunning(true);
     setRestartMessage(undefined);
     try {
-      const response = await fetch('http://localhost:4545/restart', { method: 'POST' });
+      const response = await authenticatedPost('/restart');
       if (!response.ok) {
         throw new Error('Restart failed');
       }
@@ -349,11 +382,7 @@ export const App = () => {
     setSecurityRestartMessage(undefined);
     setSecurityModeUpdating(true);
     try {
-      const response = await fetch('http://localhost:4545/security-mode', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ securityMode: nextMode }),
-      });
+      const response = await authenticatedPost('/security-mode', { securityMode: nextMode });
       const payload = await response.json();
       if (!response.ok) {
         throw new Error(payload.error || 'Unable to update security mode');
@@ -372,7 +401,7 @@ export const App = () => {
     setSecurityRestartRunning(true);
     setSecurityRestartMessage(undefined);
     try {
-      const response = await fetch('http://localhost:4545/restart', { method: 'POST' });
+      const response = await authenticatedPost('/restart');
       if (!response.ok) {
         throw new Error('Restart failed');
       }
@@ -693,8 +722,11 @@ export const App = () => {
     <aside style={sidebarStyle}>
       <div style={sidebarHeaderStyle}>
         <h1 style={{ fontSize: '1rem', fontWeight: 600, color: 'var(--text-primary)', margin: 0 }}>
-          OpenClaw
+          openclaw-local
         </h1>
+        <p style={{ fontSize: '0.7rem', color: 'var(--text-tertiary)', marginTop: '0.25rem' }}>
+          Runs OpenClaw locally
+        </p>
       </div>
       <nav style={sidebarNavStyle}>
         {sections.map((section, sectionIndex) => {
