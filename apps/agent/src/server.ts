@@ -33,6 +33,7 @@ const ensureRuntimeDirExists = () => {
 type AgentConfigFile = {
   executionMode?: ExecutionMode;
   securityMode?: SecurityMode;
+  allowedPaths?: string[];
 };
 
 const loadAgentConfigFile = (): AgentConfigFile => {
@@ -61,6 +62,27 @@ const persistSecurityMode = (mode: SecurityMode) => {
   saveAgentConfigFile(config);
 };
 
+const loadAllowedPaths = (): string[] | undefined => {
+  const config = loadAgentConfigFile();
+  // Syntactic validation only: must be array of strings if present
+  if (config.allowedPaths) {
+    if (!Array.isArray(config.allowedPaths)) {
+      return undefined;
+    }
+    if (!config.allowedPaths.every(p => typeof p === 'string')) {
+      return undefined;
+    }
+    return config.allowedPaths;
+  }
+  return undefined;
+};
+
+const persistAllowedPaths = (paths: string[] | undefined) => {
+  const config = loadAgentConfigFile();
+  config.allowedPaths = paths;
+  saveAgentConfigFile(config);
+};
+
 const loadExecutionMode = (): ExecutionMode => {
   const config = loadAgentConfigFile();
   if (config.executionMode && VALID_EXECUTION_MODES.includes(config.executionMode)) {
@@ -83,6 +105,7 @@ const loadSecurityMode = (): SecurityMode => {
 
 let executionMode: ExecutionMode = loadExecutionMode();
 let securityMode: SecurityMode = loadSecurityMode();
+let allowedPaths: string[] | undefined = loadAllowedPaths();
 let currentConfig: AgentConfig | null = null;
 let runtime: RuntimeManager | null = null;
 
@@ -114,6 +137,7 @@ app.get('/status', (req, res) => {
     running: Boolean(runtime),
     mode: executionMode,
     securityMode: securityMode,
+    allowedPaths: allowedPaths || [],
   });
 });
 
@@ -166,6 +190,50 @@ app.post('/security-mode', authRequired, (req, res) => {
   res.json({
     success: true,
     securityMode: securityMode,
+    changed: changed,
+  });
+});
+
+app.get('/allowed-paths', (req, res) => {
+  res.json({ allowedPaths: allowedPaths || [] });
+});
+
+app.post('/allowed-paths', authRequired, (req, res) => {
+  const nextPaths = req.body.allowedPaths;
+
+  // Syntactic validation only
+  if (nextPaths !== undefined && nextPaths !== null) {
+    if (!Array.isArray(nextPaths)) {
+      res.status(400).json({ error: 'allowedPaths must be an array' });
+      return;
+    }
+    if (!nextPaths.every((p: unknown) => typeof p === 'string')) {
+      res.status(400).json({ error: 'allowedPaths must contain only strings' });
+      return;
+    }
+  }
+
+  // Immutability check: cannot change while runtime is running
+  const changed = JSON.stringify(allowedPaths) !== JSON.stringify(nextPaths);
+  if (changed && runtime) {
+    res.status(409).json({
+      error: 'allowedPaths change requires restart',
+      code: 'RESTART_REQUIRED',
+      message: 'Cannot change allowedPaths while runtime is running. Stop the runtime first.',
+      currentPaths: allowedPaths,
+      requestedPaths: nextPaths,
+    });
+    return;
+  }
+
+  if (changed) {
+    allowedPaths = nextPaths || undefined;
+    persistAllowedPaths(allowedPaths);
+  }
+
+  res.json({
+    success: true,
+    allowedPaths: allowedPaths || [],
     changed: changed,
   });
 });
@@ -241,6 +309,7 @@ app.post('/config', authRequired, (req, res) => {
     ...configPayload,
     executionMode,
     securityMode,
+    allowedPaths,
   };
   res.json({ success: true });
 });
