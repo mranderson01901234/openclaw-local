@@ -6,9 +6,11 @@
  * They do NOT require Docker daemon to run.
  */
 
+import os from 'os';
 import { RuntimeManager } from './runtime-manager';
 import type { AgentConfig, SecurityMode } from '../contracts/agent';
 import type { LLMProvider, MessagingChannel } from '../contracts/types';
+import { PathValidationError } from './path-validation';
 
 // Minimal test harness
 let passed = 0;
@@ -75,9 +77,9 @@ describe('RuntimeManager - securityMode is passed and acknowledged', () => {
     const runtimeManager = new RuntimeManager(config, mockProvider, mockChannel);
 
     // Listen for the acknowledgement event
-    runtimeManager.on('security-mode-acknowledged', (payload: { output?: string }) => {
+    runtimeManager.on('security-mode-acknowledged', ((payload: { output?: string }) => {
       acknowledgedMode = payload.output;
-    });
+    }) as (...args: unknown[]) => void);
 
     // Verify getSecurityMode returns correct value
     assertEqual(
@@ -133,14 +135,111 @@ describe('RuntimeManager - emits security-mode-acknowledged on construction', ()
   );
 
   // Verify event listener works for future events
-  runtimeManager.on('security-mode-acknowledged', (payload: { output?: string }) => {
+  runtimeManager.on('security-mode-acknowledged', ((payload: { output?: string }) => {
     eventReceived = true;
     eventOutput = payload.output || '';
-  });
+  }) as (...args: unknown[]) => void);
 
   // The event was already emitted, so eventReceived stays false
   // This is expected behavior - event was emitted before listener attached
   assert(eventReceived === false, 'Event listener attached after construction should not receive past events');
+});
+
+// =============================================================================
+// PR-4: RAW_RESTRICTED VALIDATION TESTS
+// =============================================================================
+
+describe('RuntimeManager - RAW_RESTRICTED requires allowedPaths', () => {
+  const config: AgentConfig = {
+    providerId: 'test-provider',
+    providerConfig: {},
+    channelId: 'test-channel',
+    channelConfig: {},
+    executionMode: 'raw',
+    securityMode: 'RAW_RESTRICTED',
+    // No allowedPaths
+  };
+
+  const runtimeManager = new RuntimeManager(config, mockProvider, mockChannel);
+
+  let threw = false;
+  let errorCode = '';
+  try {
+    runtimeManager.validateMountConfig();
+  } catch (e) {
+    threw = true;
+    errorCode = (e as PathValidationError).code;
+  }
+
+  assert(threw, 'should throw when RAW_RESTRICTED has no allowedPaths');
+  assertEqual(errorCode, 'NO_ALLOWED_PATHS', 'error code should be NO_ALLOWED_PATHS');
+});
+
+describe('RuntimeManager - RAW_RESTRICTED with empty allowedPaths throws', () => {
+  const config: AgentConfig = {
+    providerId: 'test-provider',
+    providerConfig: {},
+    channelId: 'test-channel',
+    channelConfig: {},
+    executionMode: 'raw',
+    securityMode: 'RAW_RESTRICTED',
+    allowedPaths: [],
+  };
+
+  const runtimeManager = new RuntimeManager(config, mockProvider, mockChannel);
+
+  let threw = false;
+  let errorCode = '';
+  try {
+    runtimeManager.validateMountConfig();
+  } catch (e) {
+    threw = true;
+    errorCode = (e as PathValidationError).code;
+  }
+
+  assert(threw, 'should throw when RAW_RESTRICTED has empty allowedPaths');
+  assertEqual(errorCode, 'NO_ALLOWED_PATHS', 'error code should be NO_ALLOWED_PATHS');
+});
+
+describe('RuntimeManager - RAW mode does not require allowedPaths', () => {
+  const config: AgentConfig = {
+    providerId: 'test-provider',
+    providerConfig: {},
+    channelId: 'test-channel',
+    channelConfig: {},
+    executionMode: 'raw',
+    securityMode: 'RAW',
+  };
+
+  const runtimeManager = new RuntimeManager(config, mockProvider, mockChannel);
+
+  let threw = false;
+  try {
+    runtimeManager.validateMountConfig();
+  } catch (e) {
+    threw = true;
+  }
+
+  assert(!threw, 'RAW mode should not require allowedPaths');
+});
+
+describe('RuntimeManager - validateMountConfig returns validated paths for RAW_RESTRICTED', () => {
+  const tmpDir = os.tmpdir();
+  const config: AgentConfig = {
+    providerId: 'test-provider',
+    providerConfig: {},
+    channelId: 'test-channel',
+    channelConfig: {},
+    executionMode: 'raw',
+    securityMode: 'RAW_RESTRICTED',
+    allowedPaths: [tmpDir],
+  };
+
+  const runtimeManager = new RuntimeManager(config, mockProvider, mockChannel);
+  const validated = runtimeManager.validateMountConfig();
+
+  assert(Array.isArray(validated), 'should return array');
+  assertEqual(validated!.length, 1, 'should have one path');
 });
 
 // =============================================================================

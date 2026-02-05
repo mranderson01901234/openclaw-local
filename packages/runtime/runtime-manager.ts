@@ -12,6 +12,7 @@ import {
 } from './constants';
 import { isPortReachable } from './network';
 import { renderComposeYaml } from './compose';
+import { validateAllowedPaths } from './path-validation';
 
 type LifecyclePayload = {
   command?: string;
@@ -24,6 +25,8 @@ export class RuntimeManager {
   private composePath?: string;
   private readonly runtimeMode: ExecutionMode;
   private readonly securityMode: SecurityMode;
+  private readonly allowedPaths?: string[];
+  private validatedPaths?: string[];
 
   constructor(
     private readonly config: AgentConfig,
@@ -32,6 +35,7 @@ export class RuntimeManager {
   ) {
     this.runtimeMode = config.executionMode ?? 'raw';
     this.securityMode = config.securityMode ?? 'RAW';
+    this.allowedPaths = config.allowedPaths;
     this.emitLifecycle('security-mode-acknowledged', {
       output: `[security] mode acknowledged: ${this.securityMode}`,
     });
@@ -39,6 +43,31 @@ export class RuntimeManager {
 
   getSecurityMode(): SecurityMode {
     return this.securityMode;
+  }
+
+  /**
+   * Validate mount configuration for the current security mode.
+   *
+   * For RAW mode: No validation needed, returns undefined.
+   * For RAW_RESTRICTED: Validates allowedPaths and returns sorted, validated paths.
+   *
+   * Throws PathValidationError on validation failure.
+   */
+  validateMountConfig(): string[] | undefined {
+    if (this.securityMode !== 'RAW_RESTRICTED') {
+      // RAW and RESTRICT_ME (future) don't need validation here
+      return undefined;
+    }
+
+    // RAW_RESTRICTED requires validated paths
+    const validated = validateAllowedPaths(this.allowedPaths);
+
+    // Log effective paths for diagnostics
+    this.emitLifecycle('mount-config-validated', {
+      output: `[security] RAW_RESTRICTED validated paths: ${JSON.stringify(validated)}`,
+    });
+
+    return validated;
   }
 
   install() {
@@ -55,6 +84,10 @@ export class RuntimeManager {
   }
 
   start() {
+    // Validate mount config BEFORE docker operations
+    // This ensures fail-fast behavior
+    this.validatedPaths = this.validateMountConfig();
+
     this.ensureDockerReady();
     this.composePath = this.generateComposeFile();
     const up = runDockerCommand(['compose', '-f', this.composePath, 'up', '-d']);
@@ -119,7 +152,11 @@ export class RuntimeManager {
 
   private generateComposeFile(): string {
     const env = this.buildEnv();
-    const compose = renderComposeYaml({ env });
+    const compose = renderComposeYaml({
+      env,
+      securityMode: this.securityMode,
+      allowedPaths: this.validatedPaths,
+    });
     this.ensureRuntimeDirectory();
     const composeFile = COMPOSE_FILE_PATH;
     fs.writeFileSync(composeFile, compose, 'utf-8');
