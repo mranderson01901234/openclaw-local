@@ -8,6 +8,8 @@
 ![mode](https://img.shields.io/badge/mode-local--only-important)
 ![license](https://img.shields.io/badge/license-open--core-lightgrey)
 
+**openclaw-local** makes OpenClaw easy to install and run locally — without changing how it works. The free version removes setup friction and gives you a clean local runtime. The paid version adds real, enforced security boundaries without limiting autonomy or capability. Same OpenClaw. Same power. Less hassle. Optional blast-radius control when you want it.
+
 ---
 
 ## TL;DR
@@ -44,6 +46,40 @@ Its only responsibilities are:
 - Not "safe by default" without tradeoffs
 
 If you want a neutered agent or hidden restrictions, this is not it.
+
+---
+
+## Who Should Use This? (Quick Decision Tree)
+
+**Start here:**
+
+**Do you want to run OpenClaw locally?**
+→ Yes → use openclaw-local (free)
+→ No → this project isn't for you
+
+**Do you want OpenClaw installed without fighting setup, versions, or daemons?**
+→ Yes → openclaw-local (free)
+→ No → install OpenClaw manually
+
+**Do you run OpenClaw unattended or overnight?**
+→ Yes → consider paid security enforcement
+→ No → free is probably enough
+
+**Do you care where files, credentials, and artifacts are allowed to be written?**
+→ Yes → RAW (Secured) or RAW_RESTRICTED
+→ No → RAW (free)
+
+**Do you want guardrails without losing power?**
+→ Yes → paid security tiers
+→ No → free RAW
+
+### In Short
+
+**Just want OpenClaw running fast?**
+→ Free. No-brainer.
+
+**Want OpenClaw running fast *and* contained?**
+→ Paid. Worth it.
 
 ---
 
