@@ -47,20 +47,49 @@ If you want a neutered agent or hidden restrictions, this is not it.
 
 ---
 
-## Relationship to OpenClaw (Important)
+## Comparison: OpenClaw vs openclaw-local
 
-**OpenClaw already does this today:**
-- runs unattended / overnight
-- executes real OS commands
-- installs software
-- modifies files
-- automates workflows
-- operates with full autonomy
+### High-Level Comparison
 
-**openclaw-local does NOT change that.**
+| Feature | OpenClaw (Upstream) | openclaw-local (Free) | openclaw-local (Paid) |
+|---------|---------------------|----------------------|----------------------|
+| Runs locally | ✅ | ✅ | ✅ |
+| Autonomous / overnight tasks | ✅ | ✅ | ✅ |
+| OS-level commands | ✅ | ✅ | ✅ |
+| File system access | ✅ (unrestricted) | ✅ (unrestricted) | ✅ (boundary-enforced) |
+| Behavior / capability changes | ❌ | ❌ | ❌ |
+| Install friction | ❌ High | ✅ Low | ✅ Low |
+| Runtime management UI | ❌ | ✅ | ✅ |
+| Enforced security boundaries | ❌ | ❌ | ✅ |
+| Write gating / blast-radius control | ❌ | ❌ | ✅ |
+| Hidden restrictions | ❌ | ❌ | ❌ |
 
-When running in RAW mode — free or paid —
-**OpenClaw behaves exactly as it does in the original repository.**
+**Key takeaway:**
+openclaw-local never changes what OpenClaw can do — only where its actions are allowed to apply (when you opt in).
+
+### RAW Mode Parity (Critical Clarification)
+
+| Capability | OpenClaw | openclaw-local RAW (Free) | openclaw-local RAW (Paid) |
+|------------|----------|---------------------------|---------------------------|
+| Install software | ✅ | ✅ | ✅ |
+| Modify system files | ✅ | ✅ | ✅ |
+| Run shell commands | ✅ | ✅ | ✅ |
+| Generate / use API keys | ✅ | ✅ | ✅ |
+| Run unattended | ✅ | ✅ | ✅ |
+| Overnight automation | ✅ | ✅ | ✅ |
+| Task planning & execution | ✅ | ✅ | ✅ |
+| Behavioral limitations | ❌ | ❌ | ❌ |
+
+**RAW is RAW.**
+Paid RAW does not restrict tasks, commands, autonomy, or intelligence.
+It only enforces filesystem boundaries at the OS level.
+
+---
+
+## Why openclaw-local Exists (One-Sentence Version)
+
+> OpenClaw gives you power.
+> openclaw-local gives you control over the blast radius—without taking that power away.
 
 ---
 
@@ -109,6 +138,86 @@ This is **not** behavior restriction — it is **blast-radius control**.
 - Read-only by default
 - Writes require explicit, time-bound approval
 - Designed for high-risk or unattended workflows
+
+---
+
+## Pricing (Power-User Friendly)
+
+### Philosophy First
+
+openclaw-local is not a subscription SaaS and not a cloud service.
+
+- You run it locally
+- You bring your own models
+- You keep full autonomy
+- You pay only if you want enforcement
+
+No accounts. No telemetry. No usage tracking.
+
+---
+
+### FREE — RAW (Unrestricted)
+
+**Always free. No catches.**
+
+- Streamlined OpenClaw install
+- Local runtime management
+- Same behavior as upstream OpenClaw
+- No security enforcement (by design)
+
+If this is all you need, you never have to pay.
+
+---
+
+### PAID — Security Enforcement (One-Time Purchase)
+
+**Pay once to turn trust into enforcement.**
+
+Includes:
+- **RAW (Secured)** — full power with enforced boundaries
+- **RAW_RESTRICTED** — allow-listed filesystem access
+- **RESTRICT_ME** — read-only by default + write approval
+- Security status UI
+- Boundary inspection & diagnostics
+- Future security upgrades included
+
+**Indicative pricing (one-time):**
+- Early access: ~$49
+- Standard: ~$79
+- Pro (after full RESTRICT_ME): ~$99
+
+*(Exact pricing may evolve — no subscriptions planned.)*
+
+---
+
+### What You're Paying For (Explicitly)
+
+**You are NOT paying for:**
+- model access
+- tokens
+- cloud compute
+- gated intelligence
+
+**You ARE paying for:**
+- enforced filesystem boundaries
+- prevention of accidental credential leaks
+- blast-radius containment
+- time-bound write control
+- a clean, inspectable security UX
+
+---
+
+### Why This Isn't "Paywalling Power"
+
+Power users hate this — and so do you.
+
+That's why:
+- RAW stays free
+- Capabilities are never restricted
+- Enforcement is optional
+- Paid features only activate when you opt in
+
+If you want raw power with no guardrails, you already have it — for free.
 
 ---
 
@@ -182,3 +291,8 @@ openclaw-local does not make it "safe" by default.
 It gives you the **option** to enforce boundaries when *you* want them.
 
 Use responsibly.
+
+---
+
+> **OpenClaw gives you autonomy.
+> openclaw-local lets you decide how much damage that autonomy is allowed to do.**
