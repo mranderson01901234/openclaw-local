@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { routes } from './routes';
-import './theme.css';
+import './styles/theme.css';
 
 type ExecutionMode = 'raw' | 'guided' | 'guarded';
 type SecurityMode = 'RAW' | 'RAW_RESTRICTED' | 'RESTRICT_ME';
