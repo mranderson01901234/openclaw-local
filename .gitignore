@@ -37,6 +37,12 @@ pnpm-debug.log*
 # Test coverage
 coverage/
 
+# Temporary build artifacts
+.tmp/
+
 # Temporary files
 *.tmp
 *.temp
+
+# Git worktrees
+.worktrees/
