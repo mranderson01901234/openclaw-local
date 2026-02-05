@@ -1,13 +1,42 @@
-export const routes = [
-  { id: 'status', label: 'Status', path: '/status' }, // TODO v1: show runtime KPIs + health cards
-  { id: 'openclaw', label: 'OpenClaw', path: '/openclaw' }, // TODO v1: embed OpenClaw control webview
-  { id: 'providers', label: 'Providers', path: '/providers' }, // TODO v1: provider selection + validation
-  { id: 'channels', label: 'Channels', path: '/channels' }, // TODO v1: channel selection + metadata
-  { id: 'execution-mode', label: 'Execution Mode', path: '/execution-mode' },
-  { id: 'security', label: 'Security', path: '/security' }, // PR2: Security mode selector
-  { id: 'activity', label: 'Activity', path: '/activity' }, // TODO v1: surfacing warnings + telemetry
-  { id: 'logs', label: 'Logs', path: '/logs' }, // TODO v2: structured runtime logs + filters
-  { id: 'updates', label: 'Updates', path: '/updates' }, // TODO v2: update channel + release notes
-  { id: 'settings', label: 'Settings', path: '/settings' }, // TODO v1: configuration + developer toggles
-  { id: 'diagnostics', label: 'Diagnostics', path: '/diagnostics' }, // TODO dev-only parity + diagnostics screen
+export type RouteSection = 'setup' | 'run' | 'activity' | 'advanced';
+
+export interface Route {
+  id: string;
+  label: string;
+  section: RouteSection;
+  path?: string;
+  devOnly?: boolean;
+  placeholder?: boolean;
+}
+
+export const routes: Route[] = [
+  // Setup section
+  { id: 'security', label: 'Security', section: 'setup', path: '/security' },
+  { id: 'providers', label: 'Provider', section: 'setup', path: '/providers', placeholder: true },
+  { id: 'channels', label: 'Channel', section: 'setup', path: '/channels', placeholder: true },
+
+  // Run section
+  { id: 'status', label: 'Status', section: 'run', path: '/status', placeholder: true },
+  { id: 'execution-mode', label: 'Execution Mode', section: 'run', path: '/execution-mode' },
+
+  // Activity section
+  { id: 'activity', label: 'Warnings', section: 'activity', path: '/activity' },
+  { id: 'logs', label: 'Logs', section: 'activity', path: '/logs', placeholder: true },
+
+  // Advanced section (dev only)
+  { id: 'diagnostics', label: 'Diagnostics', section: 'advanced', path: '/diagnostics', devOnly: true },
+  { id: 'updates', label: 'Updates', section: 'advanced', path: '/updates', devOnly: true, placeholder: true },
 ];
+
+export const sections: { id: RouteSection; label: string }[] = [
+  { id: 'setup', label: 'Setup' },
+  { id: 'run', label: 'Run' },
+  { id: 'activity', label: 'Activity' },
+  { id: 'advanced', label: 'Advanced' },
+];
+
+export function getRoutesBySection(section: RouteSection, includeDevOnly: boolean = false): Route[] {
+  return routes.filter(
+    (route) => route.section === section && (includeDevOnly || !route.devOnly)
+  );
+}
